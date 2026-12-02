@@ -14,6 +14,8 @@ del self service, 1 litro = 1 punto, e a 500 punti riceve un buono per il lavagg
 - [ ] Step 4: pagina "I miei buoni" con QR + pagina operatore
 - [ ] Step 5: pannello admin (scontrini in revisione, rettifiche)
 
+Il diario completo del progetto (decisioni e motivazioni) è in [`docs/DIARIO.md`](docs/DIARIO.md).
+
 ### Ticket aperti
 
 - **#1 Taratura OCR sugli scontrini veri.** In attesa di 2–3 foto di scontrini reali della colonnina

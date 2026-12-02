@@ -1,0 +1,65 @@
+# Diario del progetto
+
+Registro dei passaggi fatti e delle decisioni prese, in ordine cronologico.
+
+## 27 novembre 2026 — Idea e progettazione
+
+**Obiettivo:** un sito per i clienti del distributore. Chi fa rifornimento al self service carica la foto
+dello scontrino e accumula punti: **1 litro = 1 punto**, a **500 punti** lavaggio esterno gratuito.
+Ogni cliente ha un accesso personale.
+
+**Flusso definito:**
+rifornimento → accesso al sito (registrazione o login) → foto dello scontrino → lettura automatica (OCR)
+→ controllo validità → accredito punti → a 500 punti buono lavaggio con QR → l'operatore scansiona il QR.
+
+**Decisioni:**
+- **OCR: PaddleOCR-VL via API** (es. DeepInfra o Novita), pagato a consumo. Per i volumi di un distributore
+  il costo stimato è di pochi centesimi al mese. Un server con GPU proprio sarebbe costato centinaia di euro
+  al mese. Alternativa di riserva: Qwen3-VL.
+- **Anti-furbetti:** **massimo 1 scontrino al giorno** per cliente (richiesto dal gestore: evita che chi
+  raccoglie scontrini buttati accumuli punti), più:
+  - un account per numero di cellulare verificato via SMS;
+  - ogni scontrino vale una sola volta;
+  - caricamento entro 2 ore dal rifornimento;
+  - massimo 100 litri per scontrino.
+- **Stack:** Next.js + TypeScript, PostgreSQL. **Supabase scartato** (problemi avuti in passato dal gestore)
+  in favore di **Neon** (database) + **Better Auth** (accesso) + **Twilio** (SMS) + **Cloudflare R2** (foto).
+- **Hosting:** Vercel va bene tecnicamente, ma il piano gratuito non ammette uso commerciale: serve il Pro.
+  Alternativa: Netlify.
+
+## 1 dicembre 2026 — Step 1: scheletro del progetto
+
+- Progetto Next.js 16 con TypeScript e Tailwind.
+- **Prisma sostituito da Drizzle ORM**: Prisma deve scaricare componenti esterni che nell'ambiente di
+  sviluppo non erano raggiungibili; Drizzle è JavaScript puro e ha permesso di testare lo schema su un
+  PostgreSQL vero.
+- Database: `clienti`, `scontrini`, `movimenti_punti` (storico di ogni + e −), `buoni`. Le regole critiche
+  (1 al giorno, scontrino unico, saldo mai negativo, buono unico) sono imposte dal database stesso.
+- Valutazione dello scontrino: *approvato*, *in revisione* (dati illeggibili o conti che non tornano: punti
+  solo dopo approvazione manuale) o *rifiutato*.
+- Pagine: saldo con barra fino a 500 punti, caricamento con fotocamera e compressione della foto.
+- 18 test automatici.
+
+## 2 dicembre 2026 — Step 2: accesso e sicurezza
+
+- Accesso con **cellulare + codice SMS** (niente password), Twilio Verify in produzione, codice nel terminale
+  in sviluppo (vietato in produzione).
+- Solo cellulari italiani, limiti anti-abuso per numero e per IP, tetto giornaliero di SMS.
+- Gli endpoint generici di Better Auth non sono esposti: solo invio codice, verifica e uscita.
+- Consenso privacy registrato al primo accesso; bozza dell'informativa.
+- Rinforzi sul caricamento: anti-CSRF, controllo dimensione e tipo reale del file, limite giornaliero
+  verificato prima di pagare l'OCR.
+- Header di sicurezza su tutte le pagine.
+- **Bug trovati dai test e corretti:**
+  - dopo un codice errato si perdeva la spunta del consenso;
+  - la build di produzione si bloccava sulla pagina di accesso;
+  - date impossibili lette dall'OCR (es. 31/02) diventavano date sbagliate.
+- 87 test automatici + 22 controlli end-to-end nel browser.
+
+## Prossimi passi
+
+- [ ] Step 3: salvataggio foto su Cloudflare R2
+- [ ] Step 4: pagina "I miei buoni" con QR e pagina operatore
+- [ ] Step 5: pannello admin (scontrini in revisione, rettifiche)
+- [ ] Ticket #1: taratura OCR sugli scontrini veri (in attesa delle foto)
+- [ ] Ticket #2: informativa privacy definitiva
