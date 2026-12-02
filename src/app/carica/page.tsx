@@ -1,7 +1,15 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { richiediCliente } from "@/lib/sessione";
 import { ModuloCaricamento } from "./modulo-caricamento";
 
 export const metadata = { title: "Carica scontrino · Punti Carburante" };
+
+/** Pagina riservata: senza accesso si viene mandati a /accesso. */
+async function SoloClienti() {
+  await richiediCliente();
+  return <ModuloCaricamento />;
+}
 
 export default function PaginaCarica() {
   return (
@@ -16,7 +24,9 @@ export default function PaginaCarica() {
           operazione siano leggibili.
         </p>
       </header>
-      <ModuloCaricamento />
+      <Suspense fallback={<div className="h-48 animate-pulse rounded-xl bg-stone-200" />}>
+        <SoloClienti />
+      </Suspense>
     </div>
   );
 }

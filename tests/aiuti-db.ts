@@ -1,0 +1,25 @@
+// Database PostgreSQL in memoria (PGlite) con le migrazioni reali, per i test.
+import { readFileSync, readdirSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import * as schema from "@/db/schema";
+import type { Db } from "@/db/tipi";
+
+export async function creaDbDiTest(): Promise<Db> {
+  const client = new PGlite();
+  for (const file of readdirSync("drizzle").filter((f) => f.endsWith(".sql")).sort()) {
+    await client.exec(readFileSync(`drizzle/${file}`, "utf8").replaceAll("--> statement-breakpoint", ""));
+  }
+  return drizzle(client, { schema }) as unknown as Db;
+}
+
+let contatore = 0;
+/** Crea un utente + cliente direttamente nel database. */
+export async function creaCliente(db: Db, telefono?: string) {
+  contatore++;
+  const tel = telefono ?? `+39333000${String(contatore).padStart(4, "0")}`;
+  const id = `utente-${contatore}-${Math.random().toString(36).slice(2)}`;
+  await db.insert(schema.user).values({ id, name: "Test", email: `${id}@telefono.invalid`, phoneNumber: tel, phoneNumberVerified: true });
+  const [c] = await db.insert(schema.clienti).values({ utenteId: id, consensoPrivacyIl: new Date() }).returning();
+  return c;
+}

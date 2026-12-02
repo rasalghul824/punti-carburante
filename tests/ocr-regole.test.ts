@@ -44,6 +44,30 @@ describe("estraiCampi", () => {
   });
 });
 
+describe("robustezza della lettura", () => {
+  it("testi enormi o costruiti ad arte vengono elaborati in fretta (niente ReDoS)", () => {
+    const casi = [
+      "TOTALE " + "1.234".repeat(4000) + "x",
+      "LITRI " + "1".repeat(20000),
+      "12/12/2026 ".repeat(3000),
+      ("TOTALE 1.234.567" + " ".repeat(15)).repeat(1500),
+    ];
+    for (const testo of casi) {
+      const inizio = performance.now();
+      estraiCampi(testo);
+      expect(performance.now() - inizio).toBeLessThan(200);
+    }
+  });
+  it("testo vuoto: tutti i campi null, nessun errore", () => {
+    expect(estraiCampi("")).toMatchObject({ litri: null, dataOra: null, numeroOperazione: null, partitaIva: null });
+  });
+  it.each(["31/02/2026 10:00", "29/02/2026 10:00", "15/13/2026 10:00", "15/12/2026 25:00", "00/12/2026 10:00"])(
+    "data impossibile scartata: %s",
+    (t) => expect(estraiCampi(t).dataOra).toBeNull(),
+  );
+  it("29 febbraio in anno bisestile accettato", () => expect(estraiCampi("29/02/2028 10:00").dataOra).not.toBeNull());
+});
+
 describe("utilità", () => {
   it("numeri all'italiana", () => {
     expect(numeroItaliano("1.234,56")).toBe(1234.56);

@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { REGOLE } from "@/lib/config";
 import { clienteCorrente } from "@/lib/sessione";
+import { mascheraCellulare } from "@/lib/telefono";
+import { azioneEsci } from "./accesso/azioni";
 
 async function Saldo() {
   await connection(); // dati personali: sempre letti al momento della richiesta
@@ -10,9 +12,12 @@ async function Saldo() {
 
   if (!cliente) {
     return (
-      <p className="rounded-xl bg-white p-5 shadow-sm">
-        L&apos;accesso con il numero di telefono arriva nel prossimo step.
-      </p>
+      <section className="flex flex-col gap-4 rounded-xl bg-white p-5 shadow-sm">
+        <p>Accedi con il tuo numero di cellulare per vedere i tuoi punti e caricare gli scontrini.</p>
+        <Link href="/accesso" className="rounded-xl bg-teal-700 px-5 py-4 text-center text-lg font-medium text-white">
+          Accedi o registrati
+        </Link>
+      </section>
     );
   }
 
@@ -30,6 +35,10 @@ async function Saldo() {
       <p className="mt-2 text-sm text-stone-600">
         Mancano {mancano} punti al prossimo lavaggio esterno gratuito.
       </p>
+      <form action={azioneEsci} className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3 text-sm text-stone-500">
+        <span>{mascheraCellulare(cliente.telefono)}</span>
+        <button type="submit" className="text-teal-700 underline">Esci</button>
+      </form>
     </section>
   );
 }

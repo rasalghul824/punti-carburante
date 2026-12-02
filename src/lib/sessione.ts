@@ -1,19 +1,28 @@
-// Chi è il cliente che sta facendo la richiesta?
-// ⚠️ PROVVISORIO: il login vero (OTP via SMS) arriva nel prossimo step.
-// Per ora, SOLO in sviluppo, usiamo un cliente di prova definito in .env.
+// Chi è il cliente che sta facendo la richiesta? (lettura della sessione dal cookie)
 import "server-only";
-import { eq } from "drizzle-orm";
+import { cache } from "react";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { db } from "@/db";
-import { clienti, type Cliente } from "@/db/schema";
+import type { Cliente } from "@/db/schema";
+import { auth } from "./auth-server";
+import { clientePerUtente } from "./servizio-accesso";
 
-export async function clienteCorrente(): Promise<Cliente | null> {
-  if (process.env.NODE_ENV === "production") return null; // nessun accesso finché non c'è il login
+export type ClienteConTelefono = Cliente & { telefono: string };
 
-  const telefono = process.env.DEV_CLIENTE_TELEFONO;
-  if (!telefono) return null;
+/** Il cliente collegato, oppure null. Una sola lettura per richiesta (grazie a cache). */
+export const clienteCorrente = cache(async (): Promise<ClienteConTelefono | null> => {
+  // Prima leggiamo gli header: rende la pagina dinamica (mai pre-generata durante la build)
+  const intestazioni = await headers();
+  const sessione = await auth().api.getSession({ headers: intestazioni });
+  if (!sessione?.user.phoneNumber) return null;
+  const cliente = await clientePerUtente(db, sessione.user.id);
+  return cliente ? { ...cliente, telefono: sessione.user.phoneNumber } : null;
+});
 
-  const [esistente] = await db.select().from(clienti).where(eq(clienti.telefono, telefono));
-  if (esistente) return esistente;
-  const [nuovo] = await db.insert(clienti).values({ telefono, nome: "Cliente di prova" }).returning();
-  return nuovo;
+/** Per le pagine riservate: se non c'è un cliente collegato, manda alla pagina di accesso. */
+export async function richiediCliente(): Promise<ClienteConTelefono> {
+  const cliente = await clienteCorrente();
+  if (!cliente) redirect("/accesso");
+  return cliente;
 }

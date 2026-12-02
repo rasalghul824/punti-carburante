@@ -1,17 +1,14 @@
 // Prova lo schema e il servizio su un PostgreSQL vero (PGlite, in memoria).
-import { readFileSync } from "node:fs";
-import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/pglite";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as schema from "@/db/schema";
 import type { Db } from "@/db/tipi";
 import { estraiCampi } from "@/lib/ocr";
 import { valutaScontrino } from "@/lib/regole";
 import { registraScontrino } from "@/lib/servizio-scontrini";
+import { creaCliente, creaDbDiTest } from "./aiuti-db";
 
 const PIVA = "01234567890";
-const migrazione = readFileSync("drizzle/0000_iniziale.sql", "utf8");
 
 function scontrino(numero: string, litri: string, ora = "18:42", giorno = "27/11/2026") {
   const prezzo = 1.709;
@@ -24,13 +21,9 @@ let mario: string;
 let luigi: string;
 
 beforeEach(async () => {
-  const client = new PGlite();
-  await client.exec(migrazione.replaceAll("--> statement-breakpoint", ""));
-  db = drizzle(client, { schema }) as unknown as Db;
-  [{ id: mario }, { id: luigi }] = await db
-    .insert(schema.clienti)
-    .values([{ telefono: "+391" }, { telefono: "+392" }])
-    .returning({ id: schema.clienti.id });
+  db = await creaDbDiTest();
+  mario = (await creaCliente(db)).id;
+  luigi = (await creaCliente(db)).id;
 });
 
 async function carica(clienteId: string, letto: ReturnType<typeof estraiCampi>, adesso: Date) {

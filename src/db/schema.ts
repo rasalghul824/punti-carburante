@@ -17,6 +17,9 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { user } from "./schema-auth";
+
+export * from "./schema-auth";
 
 export const ruoloEnum = pgEnum("ruolo", ["cliente", "operatore", "admin"]);
 
@@ -37,17 +40,19 @@ export const clienti = pgTable(
   "clienti",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    // Numero in formato internazionale (+39...). Uno solo per account.
-    telefono: text("telefono").notNull(),
+    // Collegamento all'account di accesso (il telefono verificato sta in user.phoneNumber)
+    utenteId: text("utente_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
     nome: text("nome"),
     ruolo: ruoloEnum("ruolo").notNull().default("cliente"),
     // Saldo "di comodo": la verità è la somma dei movimenti_punti.
     saldoPunti: integer("saldo_punti").notNull().default(0),
-    consensoPrivacyIl: timestamp("consenso_privacy_il", { withTimezone: true }),
+    consensoPrivacyIl: timestamp("consenso_privacy_il", { withTimezone: true }).notNull(),
     creatoIl: timestamp("creato_il", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("clienti_telefono_unico").on(t.telefono),
+    uniqueIndex("clienti_utente_unico").on(t.utenteId),
     check("clienti_saldo_non_negativo", sql`${t.saldoPunti} >= 0`),
   ],
 );
@@ -129,6 +134,14 @@ export const buoni = pgTable(
   },
   (t) => [uniqueIndex("buoni_codice_unico").on(t.codice)],
 );
+
+// ── Limiti di frequenza ─────────────────────────────────────────────────
+// Contatori per gli anti-abuso (invio SMS, tentativi di accesso)
+export const limitiRichieste = pgTable("limiti_richieste", {
+  chiave: text("chiave").primaryKey(),
+  conteggio: integer("conteggio").notNull(),
+  scadeIl: timestamp("scade_il", { withTimezone: true }).notNull(),
+});
 
 export type Cliente = typeof clienti.$inferSelect;
 export type Scontrino = typeof scontrini.$inferSelect;

@@ -31,6 +31,24 @@ function violazioneUnica(err: unknown): string | null {
   return null;
 }
 
+/** Il cliente ha già uno scontrino valido (o in revisione) oggi? Si controlla PRIMA di pagare l'OCR. */
+export async function haGiaCaricatoOggi(db: Db, clienteId: string, adesso: Date = new Date()): Promise<boolean> {
+  const [riga] = await db
+    .select({ id: scontrini.id })
+    .from(scontrini)
+    .where(
+      and(
+        eq(scontrini.clienteId, clienteId),
+        eq(scontrini.giornoCaricamento, giornoItaliano(adesso)),
+        ne(scontrini.stato, "rifiutato"),
+      ),
+    )
+    .limit(1);
+  return riga !== undefined;
+}
+
+export const MESSAGGIO_LIMITE_GIORNALIERO = MSG_LIMITE;
+
 export function nuovoCodiceBuono(): string {
   return randomBytes(16).toString("base64url"); // 22 caratteri casuali
 }

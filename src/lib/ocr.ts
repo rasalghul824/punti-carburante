@@ -49,6 +49,12 @@ export function dataDaOraItaliana(anno: number, mese: number, giorno: number, or
   return new Date(istante);
 }
 
+/** Scarta date impossibili lette male dall'OCR (es. 31/02 o 25:70). */
+function dataValida(anno: number, mese: number, giorno: number, ore: number, minuti: number): boolean {
+  if (ore > 23 || minuti > 59 || mese < 1 || mese > 12 || giorno < 1) return false;
+  return giorno <= new Date(Date.UTC(anno, mese, 0)).getUTCDate(); // ultimo giorno del mese
+}
+
 const NUM = String.raw`(\d{1,4}(?:\.\d{3})*[.,]\d{1,3})`;
 
 function trova(testo: string, schemi: RegExp[]): RegExpMatchArray | null {
@@ -59,8 +65,12 @@ function trova(testo: string, schemi: RegExp[]): RegExpMatchArray | null {
   return null;
 }
 
+// Uno scontrino reale è lungo al massimo qualche migliaio di caratteri
+export const MAX_CARATTERI_OCR = 10_000;
+
 /** Estrae i campi dal testo grezzo restituito dall'OCR. */
-export function estraiCampi(testoGrezzo: string): ScontrinoLetto {
+export function estraiCampi(testoOcr: string): ScontrinoLetto {
+  const testoGrezzo = testoOcr.slice(0, MAX_CARATTERI_OCR);
   const testo = testoGrezzo.toUpperCase().replace(/[ \t]+/g, " ");
 
   const piva = trova(testo, [/P\.?\s?IVA\s*[:.]?\s*(?:IT)?\s*(\d{11})/]);
@@ -92,8 +102,10 @@ export function estraiCampi(testoGrezzo: string): ScontrinoLetto {
   let dataOra: Date | null = null;
   if (data) {
     const anno = data[3].length === 2 ? 2000 + Number(data[3]) : Number(data[3]);
-    const d = dataDaOraItaliana(anno, Number(data[2]), Number(data[1]), Number(data[4]), Number(data[5]));
-    dataOra = Number.isNaN(d.getTime()) ? null : d;
+    const [giorno, mese, ore, minuti] = [data[1], data[2], data[4], data[5]].map(Number);
+    if (dataValida(anno, mese, giorno, ore, minuti)) {
+      dataOra = dataDaOraItaliana(anno, mese, giorno, ore, minuti);
+    }
   }
 
   return {

@@ -1,35 +1,80 @@
-# Punti Carburante — Step 1: scheletro del progetto
+# Punti Carburante
 
-Programma fedeltà per il distributore: il cliente carica la foto dello scontrino del self service,
-1 litro = 1 punto, a 500 punti riceve un buono per il lavaggio esterno gratuito.
+Programma fedeltà per il distributore: il cliente accede con il cellulare, carica la foto dello scontrino
+del self service, 1 litro = 1 punto, e a 500 punti riceve un buono per il lavaggio esterno gratuito.
 
-**Stack:** Next.js 16 + TypeScript · PostgreSQL (Neon) con Drizzle ORM · PaddleOCR-VL via API · Tailwind CSS.
+**Stack:** Next.js 16 + TypeScript · PostgreSQL (Neon) con Drizzle ORM · Better Auth (accesso con codice SMS)
+· Twilio Verify · PaddleOCR-VL via API · Tailwind CSS.
 
-## Cosa c'è in questo step
+## Stato dei lavori
 
-| File | Cosa fa |
+- [x] **Step 1:** database, regole antifrode, lettura scontrino, pagina di caricamento
+- [x] **Step 2:** accesso con cellulare + codice SMS, protezioni di sicurezza
+- [ ] Step 3: storage foto su Cloudflare R2
+- [ ] Step 4: pagina "I miei buoni" con QR + pagina operatore
+- [ ] Step 5: pannello admin (scontrini in revisione, rettifiche)
+
+### Ticket aperti
+
+- **#1 Taratura OCR sugli scontrini veri.** In attesa di 2–3 foto di scontrini reali della colonnina
+  (dati sensibili coperti). Poi: adattare le espressioni in `src/lib/ocr.ts` e aggiungere test col testo reale.
+- **#2 Informativa privacy definitiva.** `src/app/privacy/page.tsx` è una bozza: va completata con i dati
+  del titolare e verificata da un consulente.
+
+## Struttura
+
+| Percorso | Cosa fa |
 |---|---|
-| `src/db/schema.ts` | Le 4 tabelle: `clienti`, `scontrini`, `movimenti_punti`, `buoni` |
-| `drizzle/0000_iniziale.sql` | La migrazione SQL generata dallo schema |
-| `src/lib/config.ts` | Tutte le regole del programma (punti per litro, soglia 500, finestra 2 ore, max litri…) |
-| `src/lib/ocr.ts` | Invio della foto a PaddleOCR-VL e lettura di litri, data, numero operazione, P.IVA |
-| `src/lib/regole.ts` | Controlli sullo scontrino: P.IVA, litri, finestra di tempo, coerenza dei conti |
-| `src/lib/servizio-scontrini.ts` | Registra lo scontrino, accredita i punti, emette i buoni (in un'unica transazione) |
-| `src/app/api/scontrini/route.ts` | L'API che riceve la foto |
-| `src/app/page.tsx` | Home: saldo punti e barra di avanzamento |
-| `src/app/carica/` | Pagina per fotografare e inviare lo scontrino |
-| `tests/` | 18 test automatici su lettura, regole e database |
+| `src/db/schema.ts`, `src/db/schema-auth.ts` | Tabelle: clienti, scontrini, movimenti punti, buoni, limiti + tabelle dell'accesso |
+| `drizzle/` | Migrazioni SQL generate dallo schema |
+| `src/lib/config.ts` | Regole del programma (punti per litro, soglia 500, finestra 2 ore, max litri…) |
+| `src/lib/env.ts` | Validazione delle variabili d'ambiente |
+| `src/lib/auth.ts`, `auth-server.ts` | Configurazione di Better Auth (solo cellulare + codice, niente password) |
+| `src/lib/servizio-accesso.ts` | Invio/verifica del codice e limiti anti-abuso |
+| `src/lib/sms.ts` | Twilio Verify (produzione) o stampa del codice nel terminale (solo sviluppo) |
+| `src/lib/sessione.ts` | Chi è il cliente collegato; protezione delle pagine riservate |
+| `src/lib/ocr.ts`, `regole.ts`, `servizio-scontrini.ts` | Lettura scontrino, controlli, punti e buoni |
+| `src/lib/sicurezza-http.ts`, `limiti.ts`, `telefono.ts`, `ip.ts` | Controlli di sicurezza riutilizzabili |
+| `src/app/accesso/` | Pagina di accesso (Server Actions) |
+| `src/app/carica/`, `src/app/api/scontrini/` | Caricamento scontrino |
+| `tests/` | Test automatici (Vitest + PostgreSQL in memoria) |
+| `e2e/` | Test end-to-end nel browser |
 
-## Le regole antifrode e dove sono garantite
+## Sicurezza: cosa è stato fatto
 
-- **1 scontrino al giorno per cliente:** indice unico nel database (`scontrini_uno_al_giorno`).
-  Gli scontrini rifiutati non consumano il limite.
-- **Ogni scontrino vale una volta sola, anche da account diversi:** indice unico su numero operazione + data/ora.
-- **Solo scontrini del tuo impianto:** confronto con `PARTITA_IVA_IMPIANTO`.
-- **Caricamento entro 2 ore dal rifornimento:** rende inutili gli scontrini raccolti da terra il giorno dopo.
-- **Litri × prezzo ≈ importo** e **massimo 100 litri**: se qualcosa non torna, lo scontrino va "in revisione"
-  (nessun punto finché non lo approvi tu).
-- **Saldo mai negativo** e **buono con codice casuale di 22 caratteri**, unico.
+**Accesso**
+- Solo cellulari italiani (`+393…`): riduce le frodi SMS verso numeri esteri a pagamento.
+- Codice di 6 cifre, scade in 5 minuti, si usa una volta sola, massimo 3 tentativi per codice.
+- Limiti anti-abuso salvati nel database (valgono anche con più server):
+  3 SMS ogni 15 min e 8 al giorno per numero, 5 SMS ogni 15 min per IP, 10 verifiche ogni 15 min per numero,
+  20 per IP, più un **tetto globale giornaliero di SMS** (`LIMITE_SMS_GIORNALIERO`) che protegge il conto Twilio.
+- Stessa risposta per numeri nuovi e già registrati (non si può scoprire chi è cliente).
+- Gli endpoint di Better Auth **non sono esposti**: l'app chiama solo le funzioni che servono
+  (invio codice, verifica, uscita). Niente cambio numero, password o altro da fuori.
+- Ruolo e saldo stanno nella tabella `clienti`, separata dall'account: non modificabili dall'utente.
+- Cookie di sessione `HttpOnly`, `SameSite=Lax`, `Secure` in produzione; sessione di 30 giorni.
+- Modalità SMS "console" bloccata in produzione.
+
+**Caricamento scontrino**
+- Controllo di provenienza (anti-CSRF) su `Origin` e `Sec-Fetch-Site`.
+- Dimensione controllata **prima** di leggere il file; tipo di immagine riconosciuto dai primi byte
+  (un file HTML/SVG rinominato in `.jpg` viene rifiutato).
+- Limite giornaliero verificato **prima** di chiamare l'OCR (che costa), più 5 tentativi/ora per cliente.
+- La risposta non contiene il testo OCR né i codici dei buoni.
+
+**Generale**
+- Header di sicurezza su tutte le pagine: Content-Security-Policy, HSTS, X-Frame-Options, nosniff, ecc.
+- Variabili d'ambiente validate all'avvio; errori tecnici mai mostrati all'utente.
+- Lettura OCR protetta da testi enormi o costruiti ad arte; date impossibili scartate.
+
+**Da sapere**
+- `npm audit` segnala una vulnerabilità moderata in `drizzle-kit` (tramite `esbuild`). È uno strumento
+  da riga di comando usato solo in sviluppo per generare le migrazioni, non è incluso nel sito pubblicato
+  e non usa la modalità server di esbuild a cui si riferisce l'avviso.
+- `IP_HEADER` deve essere un header che l'hosting **sovrascrive** (su Vercel `x-forwarded-for` lo è).
+  Se l'hosting si limita ad aggiungerlo, un malintenzionato potrebbe aggirare i limiti per IP
+  (restano comunque attivi quelli per numero e il tetto globale).
+- In Twilio attiva **Fraud Guard** e nelle *Geo Permissions* consenti solo l'Italia.
 
 ## Avvio in locale
 
@@ -37,22 +82,33 @@ Serve Node.js 20 o superiore.
 
 ```bash
 npm install
-cp .env.example .env        # poi compila i valori veri
-npm run db:migra            # crea le tabelle nel database indicato in DATABASE_URL
-npm run dev                 # apri http://localhost:3000
+cp .env.example .env        # compila i valori (per il segreto: openssl rand -base64 32)
+npm run db:migra            # crea le tabelle nel database di DATABASE_URL
+npm run dev                 # http://localhost:3000
 ```
 
-Altri comandi: `npm test` (test automatici), `npm run typecheck`, `npm run lint`, `npm run build`.
+Con `SMS_PROVIDER="console"` il codice di accesso compare nel terminale dove gira `npm run dev`.
 
-Se cambi `src/db/schema.ts`, genera una nuova migrazione con `npm run db:genera`.
+## Test
 
-## Cosa manca (prossimi step)
+```bash
+npm test             # 87 test: regole, OCR, database, accesso, anti-abuso, sicurezza
+npm run typecheck
+npm run lint
+```
 
-1. **Login con OTP via SMS** (Better Auth + Twilio). Per ora c'è un *cliente di prova* attivo
-   **solo in sviluppo** (`DEV_CLIENTE_TELEFONO`); in produzione l'API risponde "Devi accedere".
-2. **Storage foto su Cloudflare R2.** In sviluppo le foto finiscono nella cartella `caricamenti/`.
-3. **Pagina "I miei buoni"** con QR e **pagina operatore** per validarli.
-4. **Pannello admin** per approvare/rifiutare gli scontrini in revisione.
-5. **Taratura dell'OCR sui tuoi scontrini veri**: le regole di lettura in `src/lib/ocr.ts`
-   sono generiche e vanno adattate al formato della tua colonnina.
-6. Informativa privacy, consenso e cancellazione automatica delle foto.
+Test end-to-end nel browser (serve Python con Playwright):
+
+```bash
+node e2e/servizi-finti.mjs &                          # database in memoria + OCR finto
+env $(grep -v '^#' e2e/e2e.env | xargs) npm run dev &  # app con configurazione di test
+python3 e2e/e2e.py                                    # 22 controlli
+```
+
+## Messa online (checklist)
+
+1. Database su Neon (regione UE) → `DATABASE_URL`, poi `npm run db:migra`.
+2. Twilio: crea un servizio *Verify*, attiva Fraud Guard, Geo Permissions solo Italia.
+3. Hosting (Vercel Pro o Netlify): imposta tutte le variabili di `.env.example` con `SMS_PROVIDER="twilio"`
+   e `BETTER_AUTH_URL` uguale al dominio pubblico (https).
+4. Completa l'informativa privacy (ticket #2) e lo storage delle foto (step 3).

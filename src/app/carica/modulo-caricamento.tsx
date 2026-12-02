@@ -8,7 +8,7 @@ type Risposta = {
   motivi?: string[];
   puntiAccreditati?: number;
   saldo?: number;
-  buoniEmessi?: string[];
+  buoniEmessi?: number;
   letto?: { litri: number | null };
   errore?: string;
 };
@@ -98,9 +98,9 @@ function Esito({ r }: { r: Risposta }) {
         <p className="text-sm">
           Abbiamo letto {r.letto?.litri?.toLocaleString("it-IT")} litri. Saldo attuale: {r.saldo} punti.
         </p>
-        {r.buoniEmessi && r.buoniEmessi.length > 0 && (
+        {!!r.buoniEmessi && (
           <p className="mt-2 font-medium">
-            Hai ottenuto {r.buoniEmessi.length === 1 ? "un buono" : `${r.buoniEmessi.length} buoni`} per il
+            Hai ottenuto {r.buoniEmessi === 1 ? "un buono" : `${r.buoniEmessi} buoni`} per il
             lavaggio esterno gratuito!
           </p>
         )}
