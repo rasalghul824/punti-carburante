@@ -1,0 +1,541 @@
+{
+  "id": "3646a0a2-ea2e-4689-9fa3-eeb961714b51",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.buoni": {
+      "name": "buoni",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "cliente_id": {
+          "name": "cliente_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "codice": {
+          "name": "codice",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "emesso_il": {
+          "name": "emesso_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "usato_il": {
+          "name": "usato_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "validato_da": {
+          "name": "validato_da",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "buoni_codice_unico": {
+          "name": "buoni_codice_unico",
+          "columns": [
+            {
+              "expression": "codice",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "buoni_cliente_id_clienti_id_fk": {
+          "name": "buoni_cliente_id_clienti_id_fk",
+          "tableFrom": "buoni",
+          "tableTo": "clienti",
+          "columnsFrom": [
+            "cliente_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "buoni_validato_da_clienti_id_fk": {
+          "name": "buoni_validato_da_clienti_id_fk",
+          "tableFrom": "buoni",
+          "tableTo": "clienti",
+          "columnsFrom": [
+            "validato_da"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.clienti": {
+      "name": "clienti",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "telefono": {
+          "name": "telefono",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ruolo": {
+          "name": "ruolo",
+          "type": "ruolo",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'cliente'"
+        },
+        "saldo_punti": {
+          "name": "saldo_punti",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "consenso_privacy_il": {
+          "name": "consenso_privacy_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "creato_il": {
+          "name": "creato_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "clienti_telefono_unico": {
+          "name": "clienti_telefono_unico",
+          "columns": [
+            {
+              "expression": "telefono",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "clienti_saldo_non_negativo": {
+          "name": "clienti_saldo_non_negativo",
+          "value": "\"clienti\".\"saldo_punti\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.movimenti_punti": {
+      "name": "movimenti_punti",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "cliente_id": {
+          "name": "cliente_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tipo": {
+          "name": "tipo",
+          "type": "tipo_movimento",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "punti": {
+          "name": "punti",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scontrino_id": {
+          "name": "scontrino_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "buono_id": {
+          "name": "buono_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nota": {
+          "name": "nota",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "creato_il": {
+          "name": "creato_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "movimenti_cliente_idx": {
+          "name": "movimenti_cliente_idx",
+          "columns": [
+            {
+              "expression": "cliente_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "movimenti_punti_cliente_id_clienti_id_fk": {
+          "name": "movimenti_punti_cliente_id_clienti_id_fk",
+          "tableFrom": "movimenti_punti",
+          "tableTo": "clienti",
+          "columnsFrom": [
+            "cliente_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "movimenti_punti_scontrino_id_scontrini_id_fk": {
+          "name": "movimenti_punti_scontrino_id_scontrini_id_fk",
+          "tableFrom": "movimenti_punti",
+          "tableTo": "scontrini",
+          "columnsFrom": [
+            "scontrino_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "movimenti_punti_buono_id_buoni_id_fk": {
+          "name": "movimenti_punti_buono_id_buoni_id_fk",
+          "tableFrom": "movimenti_punti",
+          "tableTo": "buoni",
+          "columnsFrom": [
+            "buono_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.scontrini": {
+      "name": "scontrini",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "cliente_id": {
+          "name": "cliente_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stato": {
+          "name": "stato",
+          "type": "stato_scontrino",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "motivi": {
+          "name": "motivi",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "numero_operazione": {
+          "name": "numero_operazione",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "data_ora_rifornimento": {
+          "name": "data_ora_rifornimento",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "litri": {
+          "name": "litri",
+          "type": "numeric(7, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "prezzo_litro": {
+          "name": "prezzo_litro",
+          "type": "numeric(6, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "importo": {
+          "name": "importo",
+          "type": "numeric(8, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "carburante": {
+          "name": "carburante",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "partita_iva": {
+          "name": "partita_iva",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "testo_ocr": {
+          "name": "testo_ocr",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "giorno_caricamento": {
+          "name": "giorno_caricamento",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "punti_accreditati": {
+          "name": "punti_accreditati",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "foto_chiave": {
+          "name": "foto_chiave",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "caricato_il": {
+          "name": "caricato_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "revisionato_il": {
+          "name": "revisionato_il",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "scontrini_operazione_unica": {
+          "name": "scontrini_operazione_unica",
+          "columns": [
+            {
+              "expression": "numero_operazione",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "data_ora_rifornimento",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"scontrini\".\"stato\" <> 'rifiutato'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "scontrini_uno_al_giorno": {
+          "name": "scontrini_uno_al_giorno",
+          "columns": [
+            {
+              "expression": "cliente_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "giorno_caricamento",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"scontrini\".\"stato\" <> 'rifiutato'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "scontrini_stato_idx": {
+          "name": "scontrini_stato_idx",
+          "columns": [
+            {
+              "expression": "stato",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "scontrini_cliente_id_clienti_id_fk": {
+          "name": "scontrini_cliente_id_clienti_id_fk",
+          "tableFrom": "scontrini",
+          "tableTo": "clienti",
+          "columnsFrom": [
+            "cliente_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "scontrini_punti_non_negativi": {
+          "name": "scontrini_punti_non_negativi",
+          "value": "\"scontrini\".\"punti_accreditati\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {
+    "public.ruolo": {
+      "name": "ruolo",
+      "schema": "public",
+      "values": [
+        "cliente",
+        "operatore",
+        "admin"
+      ]
+    },
+    "public.stato_scontrino": {
+      "name": "stato_scontrino",
+      "schema": "public",
+      "values": [
+        "approvato",
+        "in_revisione",
+        "rifiutato"
+      ]
+    },
+    "public.tipo_movimento": {
+      "name": "tipo_movimento",
+      "schema": "public",
+      "values": [
+        "accredito_scontrino",
+        "emissione_buono",
+        "rettifica"
+      ]
+    }
+  },
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
