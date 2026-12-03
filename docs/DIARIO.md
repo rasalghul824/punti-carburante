@@ -68,9 +68,20 @@ rifornimento → accesso al sito (registrazione o login) → foto dello scontrin
 - **Bug trovato e corretto:** l'endpoint di manutenzione veniva eseguito durante la build.
 - 115 test automatici + 26 controlli end-to-end.
 
+## 3 dicembre 2026 — Step 4: buoni e area operatore
+
+- Pagina **"I miei buoni"**: QR del buono (generato sul server), codice leggibile, storico dei buoni usati.
+  In home un avviso quando c'è un lavaggio gratuito disponibile.
+- **Area operatore** (`/operatore`): scansione del QR con la fotocamera del telefono (libreria jsQR, funziona
+  anche su iPhone) oppure codice inserito a mano. Convalida in due passi, atomica, con registro di chi
+  convalida. Un operatore non può convalidare un proprio buono.
+- Script `npm run ruolo` per nominare operatori e amministratori.
+- Test end-to-end con **scansione QR vera** (fotocamera simulata da un video che mostra il QR).
+- 137 test automatici + 38 controlli end-to-end.
+- **Da decidere:** i buoni devono scadere (es. dopo 12 mesi)? Per ora non scadono.
+
 ## Prossimi passi
 
-- [ ] Step 4: pagina "I miei buoni" con QR e pagina operatore
 - [ ] Step 5: pannello admin (scontrini in revisione, rettifiche)
 - [ ] Ticket #1: taratura OCR sugli scontrini veri (in attesa delle foto)
 - [ ] Ticket #2: informativa privacy definitiva

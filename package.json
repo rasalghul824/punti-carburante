@@ -10,15 +10,18 @@
     "test": "vitest run",
     "db:genera": "drizzle-kit generate",
     "db:migra": "drizzle-kit migrate",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "ruolo": "tsx scripts/imposta-ruolo.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1184.0",
     "@aws-sdk/s3-request-presigner": "^3.1184.0",
     "better-auth": "^1.7.29",
     "drizzle-orm": "^0.45.4",
+    "jsqr": "^1.4.0",
     "next": "16.4.6",
     "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "^0.0.1",
@@ -30,6 +33,7 @@
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "aws-sdk-client-mock": "^4.1.0",
@@ -38,6 +42,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.2"
   }

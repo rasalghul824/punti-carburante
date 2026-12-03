@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { db } from "@/db";
 import { REGOLE } from "@/lib/config";
+import { contaBuoniDisponibili, puoConvalidare } from "@/lib/servizio-buoni";
 import { clienteCorrente } from "@/lib/sessione";
 import { mascheraCellulare } from "@/lib/telefono";
 import { azioneEsci } from "./accesso/azioni";
@@ -21,6 +23,7 @@ async function Saldo() {
     );
   }
 
+  const buoniDisponibili = await contaBuoniDisponibili(db, cliente.id);
   const soglia = REGOLE.sogliaBuonoLavaggio;
   const percentuale = Math.min(100, Math.round((cliente.saldoPunti / soglia) * 100));
   const mancano = Math.max(0, soglia - cliente.saldoPunti);
@@ -35,6 +38,19 @@ async function Saldo() {
       <p className="mt-2 text-sm text-stone-600">
         Mancano {mancano} punti al prossimo lavaggio esterno gratuito.
       </p>
+      <Link
+        href="/buoni"
+        className={`mt-4 block rounded-lg px-4 py-3 text-center font-medium ${buoniDisponibili > 0 ? "bg-amber-100 text-amber-900" : "bg-stone-100 text-stone-700"}`}
+      >
+        {buoniDisponibili > 0
+          ? `Hai ${buoniDisponibili === 1 ? "1 lavaggio gratuito" : `${buoniDisponibili} lavaggi gratuiti`}: mostra il QR`
+          : "I miei buoni"}
+      </Link>
+      {puoConvalidare(cliente) && (
+        <Link href="/operatore" className="mt-2 block rounded-lg bg-stone-800 px-4 py-3 text-center font-medium text-white">
+          Area operatore: convalida buoni
+        </Link>
+      )}
       <form action={azioneEsci} className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3 text-sm text-stone-500">
         <span>{mascheraCellulare(cliente.telefono)}</span>
         <button type="submit" className="text-teal-700 underline">Esci</button>

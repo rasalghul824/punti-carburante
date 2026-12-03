@@ -2,11 +2,12 @@
 import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { db } from "@/db";
 import type { Cliente } from "@/db/schema";
 import { auth } from "./auth-server";
 import { clientePerUtente } from "./servizio-accesso";
+import { puoConvalidare } from "./servizio-buoni";
 
 export type ClienteConTelefono = Cliente & { telefono: string };
 
@@ -24,5 +25,12 @@ export const clienteCorrente = cache(async (): Promise<ClienteConTelefono | null
 export async function richiediCliente(): Promise<ClienteConTelefono> {
   const cliente = await clienteCorrente();
   if (!cliente) redirect("/accesso");
+  return cliente;
+}
+
+/** Per le pagine degli operatori: chi non lo è vede "pagina non trovata" (non riveliamo che esiste). */
+export async function richiediOperatore(): Promise<ClienteConTelefono> {
+  const cliente = await richiediCliente();
+  if (!puoConvalidare(cliente)) notFound();
   return cliente;
 }

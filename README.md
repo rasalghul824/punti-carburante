@@ -11,7 +11,7 @@ del self service, 1 litro = 1 punto, e a 500 punti riceve un buono per il lavagg
 - [x] **Step 1:** database, regole antifrode, lettura scontrino, pagina di caricamento
 - [x] **Step 2:** accesso con cellulare + codice SMS, protezioni di sicurezza
 - [x] **Step 3:** foto su Cloudflare R2 (bucket privato) e manutenzione notturna automatica
-- [ ] Step 4: pagina "I miei buoni" con QR + pagina operatore
+- [x] **Step 4:** pagina "I miei buoni" con QR + area operatore con scanner (fotocamera o codice a mano)
 - [ ] Step 5: pannello admin (scontrini in revisione, rettifiche)
 
 Il diario completo del progetto (decisioni e motivazioni) è in [`docs/DIARIO.md`](docs/DIARIO.md).
@@ -39,6 +39,8 @@ Il diario completo del progetto (decisioni e motivazioni) è in [`docs/DIARIO.md
 | `src/lib/archivio-foto.ts`, `archivio-server.ts` | Foto su Cloudflare R2 (produzione) o cartella locale (sviluppo) |
 | `src/lib/servizio-caricamento.ts` | Percorso completo: salva foto → OCR → controlli → punti, senza lasciare file orfani |
 | `src/lib/manutenzione.ts`, `src/app/api/manutenzione/` | Pulizia notturna: foto vecchie, codici, sessioni e contatori scaduti |
+| `src/lib/servizio-buoni.ts`, `src/app/buoni/`, `src/app/operatore/` | Buoni: QR per il cliente, verifica e convalida per l'operatore |
+| `src/lib/ruoli.ts`, `scripts/imposta-ruolo.ts` | Nomina di operatori e amministratori |
 | `src/lib/sicurezza-http.ts`, `limiti.ts`, `telefono.ts`, `ip.ts` | Controlli di sicurezza riutilizzabili |
 | `src/app/accesso/` | Pagina di accesso (Server Actions) |
 | `src/app/carica/`, `src/app/api/scontrini/` | Caricamento scontrino |
@@ -75,6 +77,14 @@ Il diario completo del progetto (decisioni e motivazioni) è in [`docs/DIARIO.md
 - **Cancellazione automatica** dopo `FOTO_CONSERVAZIONE_GIORNI` (default 90), tranne gli scontrini ancora
   in revisione. Endpoint di manutenzione protetto da `CRON_SECRET` con confronto a tempo costante.
 
+**Buoni lavaggio**
+- Codice casuale di 128 bit (impossibile da indovinare), QR generato sul server senza servizi esterni.
+- Convalida in due passi (verifica → "Conferma lavaggio") e **atomica**: un buono si usa una volta sola,
+  anche se due operatori confermano nello stesso istante. Si registra chi ha convalidato e quando.
+- Area operatore invisibile ai clienti (pagina "non trovata"); permessi ricontrollati a ogni azione;
+  60 richieste/minuto per operatore; un operatore non può convalidare un proprio buono.
+- All'operatore il numero del cliente appare mascherato (`+39 333 ••• 4567`).
+
 **Generale**
 - Header di sicurezza su tutte le pagine: Content-Security-Policy, HSTS, X-Frame-Options, nosniff, ecc.
 - Variabili d'ambiente validate all'avvio; errori tecnici mai mostrati all'utente.
@@ -105,10 +115,18 @@ npm run dev                 # http://localhost:3000
 
 Con `SMS_PROVIDER="console"` il codice di accesso compare nel terminale dove gira `npm run dev`.
 
+## Nominare un operatore o un amministratore
+
+La persona deve prima accedere al sito una volta con il suo cellulare. Poi, con `DATABASE_URL` impostata:
+
+```bash
+npm run ruolo -- 333 123 4567 operatore    # oppure: admin, cliente
+```
+
 ## Test
 
 ```bash
-npm test             # 115 test: regole, OCR, database, accesso, anti-abuso, foto, manutenzione, sicurezza
+npm test             # 137 test: regole, OCR, database, accesso, anti-abuso, foto, manutenzione, buoni, sicurezza
 npm run typecheck
 npm run lint
 ```
@@ -118,7 +136,8 @@ Test end-to-end nel browser (serve Python con Playwright):
 ```bash
 node e2e/servizi-finti.mjs &                          # database in memoria + OCR finto
 env $(grep -v '^#' e2e/e2e.env | xargs) npm run dev &  # app con configurazione di test
-python3 e2e/e2e.py                                    # 26 controlli
+python3 e2e/e2e.py                                    # 26 controlli: accesso, caricamento, sicurezza
+python3 e2e/e2e_buoni.py                              # 12 controlli: buono, scansione QR, convalida (serve ffmpeg)
 ```
 
 ## Messa online (checklist)
