@@ -1,5 +1,5 @@
 // Database PostgreSQL in memoria (PGlite) con le migrazioni reali, per i test.
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import * as schema from "@/db/schema";
@@ -7,8 +7,10 @@ import type { Db } from "@/db/tipi";
 
 export async function creaDbDiTest(): Promise<Db> {
   const client = new PGlite();
-  for (const file of readdirSync("drizzle").filter((f) => f.endsWith(".sql")).sort()) {
-    await client.exec(readFileSync(`drizzle/${file}`, "utf8").replaceAll("--> statement-breakpoint", ""));
+  // Le migrazioni elencate nel registro di Drizzle, nell'ordine giusto
+  const registro = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as { entries: { tag: string }[] };
+  for (const { tag } of registro.entries) {
+    await client.exec(readFileSync(`drizzle/${tag}.sql`, "utf8").replaceAll("--> statement-breakpoint", ""));
   }
   return drizzle(client, { schema }) as unknown as Db;
 }

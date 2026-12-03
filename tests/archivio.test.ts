@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/db/schema";
 import type { Db } from "@/db/tipi";
-import { archivioLocale, archivioR2, chiaveValida, nuovaChiaveFoto } from "@/lib/archivio-foto";
+import { archivioLocale, archivioR2, chiaveValida, endpointR2, nuovaChiaveFoto } from "@/lib/archivio-foto";
 import { validaEnv } from "@/lib/env";
 import { eseguiManutenzione } from "@/lib/manutenzione";
 import { estraiCampi } from "@/lib/ocr";
@@ -33,10 +33,21 @@ describe("chiavi delle foto", () => {
   it("estensione non ammessa", () => expect(() => nuovaChiaveFoto("svg" as never)).toThrow());
 });
 
+describe("indirizzo R2", () => {
+  it("standard e con giurisdizione UE", () => {
+    const id = "0123456789abcdef0123456789abcdef";
+    expect(endpointR2({ accountId: id })).toBe(`https://${id}.r2.cloudflarestorage.com`);
+    expect(endpointR2({ accountId: id, giurisdizione: "eu" })).toBe(`https://${id}.eu.r2.cloudflarestorage.com`);
+  });
+  it.each(["evil.com/", "abc", "0123456789ABCDEF0123456789ABCDEF", ""])("account id non valido rifiutato: %j", (id) => {
+    expect(() => endpointR2({ accountId: id })).toThrow(/non valido/);
+  });
+});
+
 describe("archivio R2", () => {
   const s3 = mockClient(S3Client);
   beforeEach(() => s3.reset());
-  const cfg = { accountId: "acc", accessKeyId: "k", secretAccessKey: "s", bucket: "scontrini-bucket" };
+  const cfg = { accountId: "0123456789abcdef0123456789abcdef", accessKeyId: "k", secretAccessKey: "s", bucket: "scontrini-bucket" };
 
   it("salva nel bucket privato con tipo e cache privata", async () => {
     s3.on(PutObjectCommand).resolves({});

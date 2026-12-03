@@ -16,6 +16,7 @@ export function archivioFoto(): ArchivioFoto {
             accessKeyId: e.R2_ACCESS_KEY_ID!,
             secretAccessKey: e.R2_SECRET_ACCESS_KEY!,
             bucket: e.R2_BUCKET!,
+            giurisdizione: e.R2_GIURISDIZIONE === "eu" ? "eu" : undefined,
           })
         : archivioLocale(path.join(process.cwd(), "caricamenti"));
   }

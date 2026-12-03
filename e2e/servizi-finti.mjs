@@ -1,13 +1,12 @@
 // Servizi finti per il test end-to-end: PostgreSQL in memoria (porta 5433) e OCR finto (porta 4010).
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 
 const db = await PGlite.create();
-for (const f of readdirSync("drizzle").filter((x) => x.endsWith(".sql")).sort()) {
-  await db.exec(readFileSync(`drizzle/${f}`, "utf8").replaceAll("--> statement-breakpoint", ""));
-}
+// Stesso file che si usa su Neon: così il test prova anche l'installazione
+await db.exec(readFileSync("drizzle/installazione-completa.sql", "utf8"));
 await new PGLiteSocketServer({ db, port: 5433, host: "127.0.0.1", maxConnections: 20 }).start();
 
 let operazione = 1000;

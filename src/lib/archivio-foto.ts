@@ -42,14 +42,28 @@ export function tipoDaChiave(chiave: string): string {
   return "image/jpeg";
 }
 
-export type ConfigR2 = { accountId: string; accessKeyId: string; secretAccessKey: string; bucket: string };
+export type ConfigR2 = {
+  accountId: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucket: string;
+  /** "eu" se il bucket è stato creato con giurisdizione Unione Europea (dati garantiti in UE) */
+  giurisdizione?: "eu";
+};
+
+export function endpointR2(cfg: Pick<ConfigR2, "accountId" | "giurisdizione">): string {
+  // L'Account ID di Cloudflare è di 32 caratteri esadecimali: qualsiasi altra cosa è un errore
+  if (!/^[0-9a-f]{32}$/.test(cfg.accountId)) throw new Error("R2_ACCOUNT_ID non valido (32 caratteri 0-9 a-f)");
+  const regione = cfg.giurisdizione ? `.${cfg.giurisdizione}` : "";
+  return `https://${cfg.accountId}${regione}.r2.cloudflarestorage.com`;
+}
 
 export function archivioR2(cfg: ConfigR2, client?: S3Client): ArchivioFoto {
   const s3 =
     client ??
     new S3Client({
       region: "auto",
-      endpoint: `https://${cfg.accountId}.r2.cloudflarestorage.com`,
+      endpoint: endpointR2(cfg),
       credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey },
     });
 
