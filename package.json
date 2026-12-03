@@ -11,7 +11,8 @@
     "db:genera": "drizzle-kit generate",
     "db:migra": "drizzle-kit migrate",
     "typecheck": "tsc --noEmit",
-    "ruolo": "tsx scripts/imposta-ruolo.ts"
+    "ruolo": "tsx scripts/imposta-ruolo.ts",
+    "db:sql-installazione": "node scripts/genera-sql-installazione.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1184.0",
