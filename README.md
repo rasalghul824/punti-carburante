@@ -1,15 +1,15 @@
 # Punti Carburante
 
-Programma fedeltà per il distributore: il cliente accede con il cellulare, carica la foto dello scontrino
+Programma fedeltà per il distributore: il cliente accede con un codice via email (in futuro via SMS), carica la foto dello scontrino
 del self service, 1 litro = 1 punto, e a 500 punti riceve un buono per il lavaggio esterno gratuito.
 
-**Stack:** Next.js 16 + TypeScript · PostgreSQL (Neon) con Drizzle ORM · Better Auth (accesso con codice SMS)
-· Twilio Verify · PaddleOCR-VL via API · Tailwind CSS.
+**Stack:** Next.js 16 + TypeScript · PostgreSQL (Neon) con Drizzle ORM · Better Auth (accesso con codice usa-e-getta via email; SMS con Twilio pronto per il futuro)
+· Cloudflare R2 · PaddleOCR-VL via API · Tailwind CSS.
 
 ## Stato dei lavori
 
 - [x] **Step 1:** database, regole antifrode, lettura scontrino, pagina di caricamento
-- [x] **Step 2:** accesso con cellulare + codice SMS, protezioni di sicurezza
+- [x] **Step 2:** accesso con codice usa-e-getta, protezioni di sicurezza (oggi via email, SMS pronto per il futuro)
 - [x] **Step 3:** foto su Cloudflare R2 (bucket privato) e manutenzione notturna automatica
 - [x] **Step 4:** pagina "I miei buoni" con QR + area operatore con scanner (fotocamera o codice a mano)
 - [x] **Step 5:** pannello di amministrazione (revisione scontrini con foto, rettifiche punti, clienti, buoni usati)
@@ -31,7 +31,9 @@ Il diario completo del progetto (decisioni e motivazioni) è in [`docs/DIARIO.md
 | `drizzle/` | Migrazioni SQL generate dallo schema |
 | `src/lib/config.ts` | Regole del programma (punti per litro, soglia 500, finestra 2 ore, max litri…) |
 | `src/lib/env.ts` | Validazione delle variabili d'ambiente |
-| `src/lib/auth.ts`, `auth-server.ts` | Configurazione di Better Auth (solo cellulare + codice, niente password) |
+| `src/lib/auth.ts`, `auth-server.ts` | Configurazione di Better Auth (solo codice usa-e-getta, niente password) |
+| `src/lib/email.ts`, `posta.ts` | Email: validazione, anti multi-account, invio del codice via SMTP |
+| `src/lib/contatto.ts` | Contatto del cliente (email o cellulare) e mascheramento |
 | `src/lib/servizio-accesso.ts` | Invio/verifica del codice e limiti anti-abuso |
 | `src/lib/sms.ts` | Twilio Verify (produzione) o stampa del codice nel terminale (solo sviluppo) |
 | `src/lib/sessione.ts` | Chi è il cliente collegato; protezione delle pagine riservate |
@@ -51,17 +53,22 @@ Il diario completo del progetto (decisioni e motivazioni) è in [`docs/DIARIO.md
 ## Sicurezza: cosa è stato fatto
 
 **Accesso**
-- Solo cellulari italiani (`+393…`): riduce le frodi SMS verso numeri esteri a pagamento.
 - Codice di 6 cifre, scade in 5 minuti, si usa una volta sola, massimo 3 tentativi per codice.
+  Nel database ne resta solo l'impronta (hash): illeggibile anche in caso di furto dei dati.
+- **Email:** lo stesso indirizzo scritto in modi diversi è lo stesso account (`mario.rossi+1@gmail.com` =
+  `mariorossi@gmail.com`), e gli indirizzi usa-e-getta (Mailinator, YOPmail…) sono rifiutati: così è più
+  difficile aprire tanti account per aggirare il limite di 1 scontrino al giorno.
+- L'email viene inviata aspettando l'esito: se non parte, il cliente lo sa subito.
+- **SMS (futuro):** solo cellulari italiani (`+393…`), per ridurre le frodi verso numeri esteri a pagamento.
 - Limiti anti-abuso salvati nel database (valgono anche con più server):
-  3 SMS ogni 15 min e 8 al giorno per numero, 5 SMS ogni 15 min per IP, 10 verifiche ogni 15 min per numero,
-  20 per IP, più un **tetto globale giornaliero di SMS** (`LIMITE_SMS_GIORNALIERO`) che protegge il conto Twilio.
+  3 codici ogni 15 min e 8 al giorno per contatto, 5 ogni 15 min per IP, 10 verifiche ogni 15 min per contatto,
+  20 per IP, più un **tetto globale giornaliero** (`LIMITE_CODICI_GIORNALIERO`).
 - Stessa risposta per numeri nuovi e già registrati (non si può scoprire chi è cliente).
 - Gli endpoint di Better Auth **non sono esposti**: l'app chiama solo le funzioni che servono
   (invio codice, verifica, uscita). Niente cambio numero, password o altro da fuori.
 - Ruolo e saldo stanno nella tabella `clienti`, separata dall'account: non modificabili dall'utente.
 - Cookie di sessione `HttpOnly`, `SameSite=Lax`, `Secure` in produzione; sessione di 30 giorni.
-- Modalità SMS "console" bloccata in produzione.
+- Modalità "console" (codice stampato nel terminale) bloccata in produzione.
 
 **Caricamento scontrino**
 - Controllo di provenienza (anti-CSRF) su `Origin` e `Sec-Fetch-Site`.
@@ -104,10 +111,13 @@ Il diario completo del progetto (decisioni e motivazioni) è in [`docs/DIARIO.md
 - `npm audit` segnala una vulnerabilità moderata in `drizzle-kit` (tramite `esbuild`). È uno strumento
   da riga di comando usato solo in sviluppo per generare le migrazioni, non è incluso nel sito pubblicato
   e non usa la modalità server di esbuild a cui si riferisce l'avviso.
-- `IP_HEADER` deve essere un header che l'hosting **sovrascrive** (su Vercel `x-forwarded-for` lo è).
+- `IP_HEADER` deve essere un header che l'hosting **sovrascrive** (su Vercel e Netlify `x-forwarded-for` lo è).
   Se l'hosting si limita ad aggiungerlo, un malintenzionato potrebbe aggirare i limiti per IP
   (restano comunque attivi quelli per numero e il tetto globale).
-- In Twilio attiva **Fraud Guard** e nelle *Geo Permissions* consenti solo l'Italia.
+- Con l'accesso via email è più facile del caso SMS aprire più account (basta avere più caselle).
+  I limiti sugli scontrini (unicità, finestra di 2 ore, P.IVA) restano comunque attivi; il passaggio
+  agli SMS chiuderà anche questo spiraglio.
+- Quando passerai agli SMS: in Twilio attiva **Fraud Guard** e nelle *Geo Permissions* consenti solo l'Italia.
 - In R2 **non** attivare l'accesso pubblico al bucket né il dominio `r2.dev`.
 - I metadati delle foto (EXIF) vengono rimossi dalla compressione nel browser; chi caricasse un file
   direttamente all'API li manterrebbe. Le foto restano comunque private e vengono cancellate dopo 90 giorni.
@@ -123,20 +133,27 @@ npm run db:migra            # crea le tabelle nel database di DATABASE_URL
 npm run dev                 # http://localhost:3000
 ```
 
-Con `SMS_PROVIDER="console"` il codice di accesso compare nel terminale dove gira `npm run dev`.
+Con `EMAIL_PROVIDER="console"` il codice di accesso compare nel terminale dove gira `npm run dev`.
 
 ## Nominare un operatore o un amministratore
 
-La persona deve prima accedere al sito una volta con il suo cellulare. Poi, con `DATABASE_URL` impostata:
+La persona deve prima accedere al sito una volta. Poi, con `DATABASE_URL` impostata:
 
 ```bash
-npm run ruolo -- 333 123 4567 operatore    # oppure: admin, cliente
+npm run ruolo -- mario@esempio.it operatore    # oppure: admin, cliente (va bene anche il cellulare)
 ```
+
+## Passare dall'email agli SMS
+
+1. Crea l'account Twilio Verify (Fraud Guard attivo, Geo Permissions solo Italia).
+2. Nelle variabili d'ambiente: `METODO_ACCESSO="sms"`, `SMS_PROVIDER="twilio"` e le tre `TWILIO_*`.
+3. Ripubblica il sito. I clienti già iscritti con l'email andranno accompagnati ad aggiungere il numero:
+   questa parte (collegare il cellulare a un account esistente) va sviluppata al momento della migrazione.
 
 ## Test
 
 ```bash
-npm test             # 177 test: regole, OCR, database, accesso, anti-abuso, foto, manutenzione, buoni, sicurezza
+npm test             # 248 test: regole, OCR, database, accesso, anti-abuso, foto, manutenzione, buoni, sicurezza
 npm run typecheck
 npm run lint
 ```
@@ -146,22 +163,22 @@ Test end-to-end nel browser (serve Python con Playwright):
 ```bash
 node e2e/servizi-finti.mjs &                          # database in memoria + OCR finto
 env $(grep -v '^#' e2e/e2e.env | xargs) npm run dev &  # app con configurazione di test
-python3 e2e/e2e.py                                    # 26 controlli: accesso, caricamento, sicurezza
+python3 e2e/e2e.py                                    # 27 controlli: accesso, caricamento, sicurezza
 python3 e2e/e2e_buoni.py                              # 12 controlli: buono, scansione QR, convalida (serve ffmpeg)
 python3 e2e/e2e_admin.py                              # 22 controlli: revisione, foto, rettifiche, permessi
 ```
 
 Ogni test end-to-end va lanciato con servizi finti appena avviati (oppure a 15 minuti di distanza):
-eseguiti uno dopo l'altro, dallo stesso IP superano il limite di 5 SMS ogni 15 minuti, ed è giusto così.
+eseguiti uno dopo l'altro, dallo stesso IP superano il limite di 5 codici ogni 15 minuti, ed è giusto così.
 
 ## Messa online (checklist)
 
-0. Applica le migrazioni (`npm run db:migra`), accedi al sito con il tuo cellulare e nominati admin:
-   `npm run ruolo -- <tuo numero> admin`.
+0. Crea le tabelle (editor SQL di Neon con `drizzle/installazione-completa.sql`), accedi al sito con la tua
+   email e nominati admin: `npm run ruolo -- <tua email> admin`.
 1. Database su Neon (regione UE) → `DATABASE_URL`, poi `npm run db:migra`.
-2. Twilio: crea un servizio *Verify*, attiva Fraud Guard, Geo Permissions solo Italia.
+2. Email: un account SMTP (es. Brevo) con mittente verificato.
 3. Cloudflare R2: crea un bucket privato e un token "Object Read & Write" limitato a quel bucket.
-4. Hosting (Vercel Pro o Netlify): imposta tutte le variabili di `.env.example` con `SMS_PROVIDER="twilio"`,
+4. Hosting (Netlify, oppure Vercel Pro): imposta tutte le variabili di `.env.example` con `EMAIL_PROVIDER="smtp"`,
    `STORAGE_PROVIDER="r2"`, `CRON_SECRET` e `BETTER_AUTH_URL` uguale al dominio pubblico (https).
    Su Vercel la manutenzione notturna parte da sola (`vercel.json`); su Netlify va creata una
    *scheduled function* che chiami `/api/manutenzione` con l'header `Authorization: Bearer <CRON_SECRET>`.

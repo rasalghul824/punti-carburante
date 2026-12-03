@@ -15,15 +15,16 @@ def ok(nome, cond, extra=""):
     risultati.append((nome, bool(cond)))
     print(("PASS " if cond else "FAIL ") + nome + (f" — {extra}" if extra and not cond else ""))
 
-def accedi(page, locale, e164):
+def accedi(page, email):
     page.goto(BASE + "/accesso"); page.wait_for_load_state("networkidle")
-    page.fill("input[name=telefono]", locale); page.click("button[type=submit]")
+    page.fill("input[name=contatto]", email); page.click("button[type=submit]")
     page.wait_for_selector("input[name=codice]", timeout=15000)
+    codice = None
     for _ in range(40):
-        m = re.findall(rf"Codice di accesso per \{e164}: (\d{{6}})", open(LOG).read())
-        if m: break
+        m = re.findall(rf"Codice di accesso per {re.escape(email)}: (\d{{6}})", open(LOG).read())
+        if m: codice = m[-1]; break
         time.sleep(0.25)
-    page.fill("input[name=codice]", m[-1]); page.check("input[name=consenso]"); page.click("button[type=submit]")
+    page.fill("input[name=codice]", codice); page.check("input[name=consenso]"); page.click("button[type=submit]")
     page.wait_for_url(BASE + "/", timeout=15000)
 
 def ruolo(numero, r):
@@ -43,7 +44,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch()
 
     # ── Due clienti caricano scontrini dubbi ──
-    anna = browser.new_context().new_page(); accedi(anna, "333 555 0004", "+393335550004")
+    anna = browser.new_context().new_page(); accedi(anna, "anna@esempio.it")
     carica_png(anna)
     expect(anna.get_by_text("Scontrino in verifica")).to_be_visible(timeout=20000)
     ok("scontrino dubbio → in verifica", True)
@@ -51,7 +52,7 @@ with sync_playwright() as p:
     expect(anna.get_by_text("In verifica")).to_be_visible(timeout=10000)
     ok("il cliente vede lo stato 'In verifica' in home", True)
 
-    bruno = browser.new_context().new_page(); accedi(bruno, "333 555 0005", "+393335550005")
+    bruno = browser.new_context().new_page(); accedi(bruno, "bruno@esempio.it")
     carica_png(bruno)
     expect(bruno.get_by_text("Scontrino in verifica")).to_be_visible(timeout=20000)
 
@@ -62,8 +63,8 @@ with sync_playwright() as p:
     foto_id = None
 
     # ── Admin ──
-    admin = browser.new_context().new_page(); accedi(admin, "333 555 0003", "+393335550003")
-    ruolo("3335550003", "admin")
+    admin = browser.new_context().new_page(); accedi(admin, "titolare@esempio.it")
+    ruolo("titolare@esempio.it", "admin")
     admin.goto(BASE + "/")
     expect(admin.get_by_text("Pannello amministrazione")).to_be_visible(timeout=10000)
     ok("admin vede il link al pannello", True)
@@ -86,7 +87,7 @@ with sync_playwright() as p:
 
     # il primo (più vecchio) è di Anna: approva correggendo i litri
     prima = voci.nth(0)
-    ok("prima voce è di Anna", "+393335550004" in prima.inner_text())
+    ok("prima voce è di Anna", "anna@esempio.it" in prima.inner_text())
     prima.locator("input[name=litri]").fill("40,50")
     prima.locator("button:has-text('Approva')").click()
     expect(admin.get_by_text("Approvato: +40 punti")).to_be_visible(timeout=10000)
@@ -109,9 +110,9 @@ with sync_playwright() as p:
     ok("Bruno vede il motivo del rifiuto", True)
 
     # ── Rettifica ──
-    admin.goto(BASE + "/admin/clienti?q=0004"); admin.wait_for_load_state("networkidle")
+    admin.goto(BASE + "/admin/clienti?q=anna"); admin.wait_for_load_state("networkidle")
     righe = admin.locator("ul li a")
-    ok("ricerca per ultime cifre trova Anna", righe.count() == 1 and "+393335550004" in righe.first.inner_text(), righe.count())
+    ok("ricerca per parte dell'email trova Anna", righe.count() == 1 and "anna@esempio.it" in righe.first.inner_text(), righe.count())
     righe.first.click(); admin.wait_for_load_state("networkidle")
     admin.fill("input[name=punti]", "-41"); admin.fill("input[name=nota]", "Prova saldo negativo")
     admin.click("button:has-text('Registra rettifica')")
@@ -128,12 +129,12 @@ with sync_playwright() as p:
     ok("pagina buoni usati si apre", admin.get_by_text("Lavaggi gratuiti effettuati").is_visible())
 
     # un operatore non entra nel pannello
-    ruolo("3335550005", "operatore")
+    ruolo("bruno@esempio.it", "operatore")
     bruno.goto(BASE + "/admin/clienti"); bruno.wait_for_load_state("networkidle")
     testo = bruno.locator("body").inner_text()
-    ok("operatore: /admin/clienti non trovato, nessun numero visibile", "404" in testo and "+39" not in testo, testo[:200])
+    ok("operatore: /admin/clienti non trovato, nessuna email visibile", "404" in testo and "anna@" not in testo, testo[:200])
     html = bruno.request.get(BASE + "/admin/clienti").text()
-    ok("nemmeno nell'HTML grezzo ci sono numeri di altri clienti", "3335550004" not in html and "3335550003" not in html)
+    ok("nemmeno nell'HTML grezzo ci sono email di altri clienti", "anna@esempio.it" not in html and "titolare@esempio.it" not in html)
 
     browser.close()
 

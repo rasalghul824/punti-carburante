@@ -1,8 +1,9 @@
-// Configurazione di Better Auth: accesso SOLO con cellulare + codice SMS, niente password.
+// Configurazione di Better Auth: accesso con codice usa-e-getta (via email oppure SMS), niente password.
+// Entrambi i canali sono configurati; quale si usa lo decide METODO_ACCESSO (src/lib/servizio-accesso.ts).
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
-import { phoneNumber } from "better-auth/plugins";
+import { emailOTP, phoneNumber } from "better-auth/plugins";
 import * as schema from "@/db/schema";
 import type { Db } from "@/db/tipi";
 import type { ServizioOtp } from "./sms";
@@ -10,7 +11,8 @@ import { normalizzaCellulare } from "./telefono";
 
 export type OpzioniAuth = {
   db: Db;
-  servizioOtp: ServizioOtp;
+  /** Invio codici via SMS (obbligatorio se METODO_ACCESSO=sms) */
+  servizioOtp?: ServizioOtp;
   segreto: string;
   urlBase: string;
   produzione: boolean;
@@ -19,8 +21,14 @@ export type OpzioniAuth = {
 
 const GIORNO = 60 * 60 * 24;
 
+const CODICE = { lunghezza: 6, durataSecondi: 5 * 60, tentativi: 3 } as const;
+
+function nonConfigurato(canale: string): never {
+  throw new Error(`Canale ${canale} non configurato`);
+}
+
 export function creaAuth(o: OpzioniAuth) {
-  const verifica = o.servizioOtp.verifica?.bind(o.servizioOtp);
+  const verifica = o.servizioOtp?.verifica?.bind(o.servizioOtp);
 
   return betterAuth({
     database: drizzleAdapter(o.db, {
@@ -46,12 +54,23 @@ export function creaAuth(o: OpzioniAuth) {
       ipAddress: { ipAddressHeaders: [o.headerIp] },
     },
     plugins: [
+      emailOTP({
+        otpLength: CODICE.lunghezza,
+        expiresIn: CODICE.durataSecondi,
+        allowedAttempts: CODICE.tentativi,
+        storeOTP: "hashed", // nel database solo l'impronta del codice: illeggibile anche in caso di furto
+        // Non usato: il codice viene creato con createVerificationOTP e l'email la inviamo noi,
+        // aspettando l'esito (Better Auth la invierebbe "in sottofondo", ignorando gli errori).
+        sendVerificationOTP: async () => {
+          throw new Error("Invio email gestito da servizio-accesso.ts");
+        },
+      }),
       phoneNumber({
-        otpLength: 6,
-        expiresIn: 5 * 60,
-        allowedAttempts: 3,
+        otpLength: CODICE.lunghezza,
+        expiresIn: CODICE.durataSecondi,
+        allowedAttempts: CODICE.tentativi,
         phoneNumberValidator: (n) => normalizzaCellulare(n) === n,
-        sendOTP: ({ phoneNumber: telefono, code }) => o.servizioOtp.invia(telefono, code),
+        sendOTP: ({ phoneNumber: telefono, code }) => (o.servizioOtp ?? nonConfigurato("sms")).invia(telefono, code),
         ...(verifica && { verifyOTP: ({ phoneNumber: telefono, code }) => verifica(telefono, code) }),
         signUpOnVerification: {
           // Better Auth richiede un'email: ne usiamo una tecnica, non raggiungibile (.invalid)

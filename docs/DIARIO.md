@@ -92,6 +92,19 @@ rifornimento → accesso al sito (registrazione o login) → foto dello scontrin
   ora l'esito resta visibile nella scheda.
 - 177 test automatici + 60 controlli end-to-end.
 
+## 3 dicembre 2026 — Account e accesso via email
+
+- **Account creati:** Neon (database, Francoforte; tabelle create con `drizzle/installazione-completa.sql`),
+  Cloudflare R2 (bucket con giurisdizione **UE**), DeepInfra (chiave creata; fondi da ricaricare).
+- **Hosting:** scelto **Netlify Free** al posto di Vercel (il piano gratuito di Vercel non ammette uso commerciale).
+- **Accesso via email al posto degli SMS** (decisione del gestore, per partire senza costi). Il passaggio agli
+  SMS resta pronto: si cambia `METODO_ACCESSO`.
+- Protezioni specifiche per l'email: indirizzi equivalenti riconosciuti (alias Gmail/Outlook), domini
+  usa-e-getta rifiutati, codice salvato solo come impronta.
+- **Trovato e corretto dai test:** Better Auth inviava le email "in sottofondo" ignorando gli errori; ora l'invio
+  è gestito dal nostro codice e un errore viene mostrato subito al cliente.
+- 248 test automatici + 61 controlli end-to-end.
+
 ## Prossimi passi
 
 - [ ] Ticket #1: taratura OCR sugli scontrini veri (in attesa delle foto)

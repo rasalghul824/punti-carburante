@@ -1,7 +1,7 @@
 // Pannello di amministrazione: revisione scontrini, rettifiche punti, elenchi.
 // Ogni funzione che modifica dati ricontrolla il ruolo admin e registra CHI ha fatto l'operazione.
 
-import { and, asc, count, desc, eq, gte, ilike, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { buoni, clienti, movimentiPunti, scontrini, user, type Cliente } from "@/db/schema";
 import type { Db } from "@/db/tipi";
@@ -163,9 +163,24 @@ export async function statistiche(db: Db, adesso: Date = new Date()) {
   return { inRevisione: inRevisione.n, clienti: totClienti.n, buoniDisponibili: disponibili.n, buoniUsati30Giorni: usati.n };
 }
 
+// Contatto dell'account: il cellulare se presente, altrimenti l'email
+const contattoDi = (u: typeof user) => sql<string>`coalesce(${u.phoneNumber}, ${u.email})`;
+
+/** Trasforma il testo cercato in un filtro sicuro (i caratteri jolly di SQL vengono neutralizzati). */
+function filtroRicerca(ricerca: unknown) {
+  if (typeof ricerca !== "string") return undefined;
+  const testo = ricerca.trim().toLowerCase().slice(0, 60);
+  if (!testo) return undefined;
+  const cifre = testo.replace(/\D/g, "");
+  const letterale = testo.replace(/[\\%_]/g, (c) => `\\${c}`);
+  const perEmail = ilike(user.email, `%${letterale}%`);
+  // Solo cifre (anche con spazi): può essere un pezzo di numero di telefono
+  return /^[\d\s+]+$/.test(testo) && cifre ? or(ilike(user.phoneNumber, `%${cifre}%`), perEmail) : perEmail;
+}
+
 export async function scontriniInRevisione(db: Db, limite = 50) {
   return db
-    .select({ scontrino: scontrini, telefono: user.phoneNumber })
+    .select({ scontrino: scontrini, contatto: contattoDi(user) })
     .from(scontrini)
     .innerJoin(clienti, eq(clienti.id, scontrini.clienteId))
     .innerJoin(user, eq(user.id, clienti.utenteId))
@@ -174,20 +189,19 @@ export async function scontriniInRevisione(db: Db, limite = 50) {
     .limit(limite);
 }
 
+/** Ricerca per pezzo di email o di numero di telefono. */
 export async function elencoClienti(db: Db, ricerca: unknown, limite = 50) {
-  // Si cerca per cifre del numero: qualsiasi altro carattere viene ignorato
-  const cifre = typeof ricerca === "string" ? ricerca.replace(/\D/g, "").slice(0, 15) : "";
   return db
     .select({
       id: clienti.id,
-      telefono: user.phoneNumber,
+      contatto: contattoDi(user),
       saldo: clienti.saldoPunti,
       ruolo: clienti.ruolo,
       creatoIl: clienti.creatoIl,
     })
     .from(clienti)
     .innerJoin(user, eq(user.id, clienti.utenteId))
-    .where(cifre ? ilike(user.phoneNumber, `%${cifre}%`) : undefined)
+    .where(filtroRicerca(ricerca))
     .orderBy(desc(clienti.creatoIl))
     .limit(limite);
 }
@@ -195,7 +209,7 @@ export async function elencoClienti(db: Db, ricerca: unknown, limite = 50) {
 export async function dettaglioCliente(db: Db, clienteId: unknown) {
   if (!idValido(clienteId)) return null;
   const [riga] = await db
-    .select({ cliente: clienti, telefono: user.phoneNumber })
+    .select({ cliente: clienti, contatto: contattoDi(user) })
     .from(clienti)
     .innerJoin(user, eq(user.id, clienti.utenteId))
     .where(eq(clienti.id, clienteId));
@@ -217,8 +231,8 @@ export async function buoniConvalidati(db: Db, limite = 100) {
       id: buoni.id,
       emessoIl: buoni.emessoIl,
       usatoIl: buoni.usatoIl,
-      cliente: user.phoneNumber,
-      operatore: utenteOperatore.phoneNumber,
+      cliente: contattoDi(user),
+      operatore: sql<string | null>`coalesce(${utenteOperatore.phoneNumber}, ${utenteOperatore.email})`,
     })
     .from(buoni)
     .innerJoin(clienti, eq(clienti.id, buoni.clienteId))

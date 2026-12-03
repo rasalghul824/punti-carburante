@@ -12,7 +12,7 @@ export default function PaginaPrivacy() {
       <p>[Ragione sociale, indirizzo, partita IVA, email di contatto del distributore]</p>
       <h2 className="text-lg font-semibold">Quali dati trattiamo</h2>
       <p>
-        Numero di cellulare, foto degli scontrini caricati e dati letti dagli stessi (litri, importo, data e ora,
+        Indirizzo email (o numero di cellulare, se l&apos;accesso avviene via SMS), foto degli scontrini caricati e dati letti dagli stessi (litri, importo, data e ora,
         numero operazione), saldo punti e buoni lavaggio, dati tecnici di accesso (indirizzo IP, tipo di dispositivo).
       </p>
       <h2 className="text-lg font-semibold">Perché</h2>
@@ -20,7 +20,7 @@ export default function PaginaPrivacy() {
       <h2 className="text-lg font-semibold">Per quanto tempo</h2>
       <p>[Es.: foto degli scontrini cancellate dopo 90 giorni; dati dell&apos;account fino alla cancellazione.]</p>
       <h2 className="text-lg font-semibold">Fornitori coinvolti</h2>
-      <p>[Hosting, database, invio SMS, lettura automatica degli scontrini: elenco e paese.]</p>
+      <p>[Hosting, database, invio delle email (o degli SMS), archivio foto, lettura automatica degli scontrini: elenco e paese.]</p>
       <h2 className="text-lg font-semibold">I tuoi diritti</h2>
       <p>Accesso, rettifica, cancellazione, limitazione, opposizione e reclamo al Garante privacy.</p>
     </article>

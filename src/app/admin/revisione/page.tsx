@@ -18,10 +18,10 @@ async function Elenco() {
 
   return (
     <ul className="flex flex-col gap-5">
-      {righe.map(({ scontrino: s, telefono }) => (
+      {righe.map(({ scontrino: s, contatto }) => (
         <li key={s.id} className="flex flex-col gap-3 rounded-xl bg-white p-4 shadow-sm">
           <div className="flex flex-col gap-1 text-sm">
-            <p className="font-medium">{telefono} · caricato il {formattaDataOra(s.caricatoIl)}</p>
+            <p className="font-medium">{contatto} · caricato il {formattaDataOra(s.caricatoIl)}</p>
             <ul className="list-disc pl-5 text-amber-800">
               {s.motivi.map((m) => <li key={m}>{m}</li>)}
             </ul>

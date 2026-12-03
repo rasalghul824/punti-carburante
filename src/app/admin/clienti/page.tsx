@@ -16,7 +16,7 @@ async function Elenco({ searchParams }: { searchParams: PageProps<"/admin/client
   return (
     <>
       <form className="flex gap-2">
-        <input name="q" defaultValue={ricerca} inputMode="numeric" placeholder="Cerca per numero (anche solo le ultime cifre)" maxLength={20} className="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-3 py-2" />
+        <input name="q" defaultValue={ricerca} placeholder="Cerca per email o numero (anche solo una parte)" maxLength={60} className="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-3 py-2" />
         <button type="submit" className="rounded-lg bg-stone-800 px-4 py-2 text-white">Cerca</button>
       </form>
       {clienti.length === 0 ? (
@@ -27,7 +27,7 @@ async function Elenco({ searchParams }: { searchParams: PageProps<"/admin/client
             <li key={c.id}>
               <Link href={`/admin/clienti/${c.id}`} className="flex items-center justify-between gap-3 px-4 py-3">
                 <span>
-                  <span className="font-medium">{c.telefono}</span>
+                  <span className="font-medium">{c.contatto}</span>
                   {c.ruolo !== "cliente" && <span className="ml-2 rounded-full bg-stone-200 px-2 text-xs">{c.ruolo}</span>}
                   <span className="block text-xs text-stone-500">dal {formattaDataOra(c.creatoIl)}</span>
                 </span>

@@ -3,7 +3,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { buoni, clienti, user, type Buono, type Cliente } from "@/db/schema";
 import type { Db } from "@/db/tipi";
-import { mascheraCellulare } from "./telefono";
+import { contattoUtente, mascheraContatto } from "./contatto";
 
 // I codici sono generati da nuovoCodiceBuono(): 22 caratteri base64url (128 bit casuali)
 const FORMA_CODICE = /^[A-Za-z0-9_-]{22}$/;
@@ -45,7 +45,7 @@ export const MESSAGGI_BUONI = {
 
 async function leggiBuono(db: Db, codice: string) {
   const [riga] = await db
-    .select({ buono: buoni, telefono: user.phoneNumber })
+    .select({ buono: buoni, phoneNumber: user.phoneNumber, email: user.email })
     .from(buoni)
     .innerJoin(clienti, eq(clienti.id, buoni.clienteId))
     .innerJoin(user, eq(user.id, clienti.utenteId))
@@ -53,7 +53,8 @@ async function leggiBuono(db: Db, codice: string) {
   return riga;
 }
 
-const nomeCliente = (telefono: string | null) => (telefono ? mascheraCellulare(telefono) : "Cliente");
+/** All'operatore il contatto del cliente appare solo in parte */
+const nomeCliente = (u: { phoneNumber: string | null; email: string }) => mascheraContatto(contattoUtente(u));
 
 /** L'operatore inquadra il QR: mostriamo lo stato del buono SENZA convalidarlo. */
 export async function cercaBuono(db: Db, operatore: Cliente, codice: unknown): Promise<EsitoOperatore<{ info: InfoBuono }>> {
@@ -62,7 +63,7 @@ export async function cercaBuono(db: Db, operatore: Cliente, codice: unknown): P
 
   const riga = await leggiBuono(db, codice);
   if (!riga) return { ok: true, info: { stato: "inesistente" } };
-  const cliente = nomeCliente(riga.telefono);
+  const cliente = nomeCliente(riga);
   const { emessoIl, usatoIl } = riga.buono;
   return { ok: true, info: usatoIl ? { stato: "usato", emessoIl, usatoIl, cliente } : { stato: "valido", emessoIl, cliente } };
 }
@@ -91,5 +92,5 @@ export async function convalidaBuono(
     .returning({ usatoIl: buoni.usatoIl });
   if (aggiornati.length === 0) return { ok: false, errore: MESSAGGI_BUONI.giaUsato };
 
-  return { ok: true, usatoIl: aggiornati[0].usatoIl!, cliente: nomeCliente(riga.telefono) };
+  return { ok: true, usatoIl: aggiornati[0].usatoIl!, cliente: nomeCliente(riga) };
 }

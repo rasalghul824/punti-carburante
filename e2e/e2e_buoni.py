@@ -20,13 +20,13 @@ def sql(query):
 const {{Client}}=require('pg');const c=new Client({{connectionString:'{DB_URL}'}});
 c.connect().then(()=>c.query({query!r})).then(()=>c.end()).catch(e=>{{console.error(e.message);process.exit(1)}})"""], check=True)
 
-def accedi(page, telefono_locale, telefono_e164):
+def accedi(page, email):
     page.goto(BASE + "/accesso"); page.wait_for_load_state("networkidle")
-    page.fill("input[name=telefono]", telefono_locale); page.click("button[type=submit]")
+    page.fill("input[name=contatto]", email); page.click("button[type=submit]")
     page.wait_for_selector("input[name=codice]", timeout=15000)
     codice = None
     for _ in range(40):
-        m = re.findall(rf"Codice di accesso per \{telefono_e164}: (\d{{6}})", open(LOG).read())
+        m = re.findall(rf"Codice di accesso per {re.escape(email)}: (\d{{6}})", open(LOG).read())
         if m: codice = m[-1]; break
         time.sleep(0.25)
     page.fill("input[name=codice]", codice); page.check("input[name=consenso]"); page.click("button[type=submit]")
@@ -40,8 +40,8 @@ with sync_playwright() as p:
 
     # ── Cliente: arriva a 500 punti ──
     cliente = browser.new_context().new_page()
-    accedi(cliente, "333 555 0001", "+393335550001")
-    sql("UPDATE clienti SET saldo_punti = 480 WHERE utente_id = (SELECT id FROM \"user\" WHERE phone_number = '+393335550001')")
+    accedi(cliente, "cliente1@esempio.it")
+    sql("UPDATE clienti SET saldo_punti = 480 WHERE utente_id = (SELECT id FROM \"user\" WHERE email = 'cliente1@esempio.it')")
     cliente.goto(BASE + "/carica"); cliente.wait_for_load_state("networkidle")
     cliente.set_input_files("input[type=file]", "/tmp/scontrino.jpg")
     cliente.click("button:has-text('Invia scontrino')")
@@ -70,9 +70,9 @@ with sync_playwright() as p:
 
     # ── Operatore ──
     accedi_ctx = browser.new_context().new_page()
-    accedi(accedi_ctx, "333 555 0002", "+393335550002")
+    accedi(accedi_ctx, "operatore1@esempio.it")
     env = {**os.environ, "DATABASE_URL": DB_URL}
-    out = subprocess.run(["npm", "run", "--silent", "ruolo", "--", "333 555 0002", "operatore"], env=env, capture_output=True, text=True)
+    out = subprocess.run(["npm", "run", "--silent", "ruolo", "--", "operatore1@esempio.it", "operatore"], env=env, capture_output=True, text=True)
     ok("script imposta-ruolo funziona", "Fatto" in out.stdout, out.stdout + out.stderr)
     stato = accedi_ctx.context.storage_state()
     accedi_ctx.context.close()
@@ -88,7 +88,7 @@ with sync_playwright() as p:
     op.click("button:has-text('Scansiona QR')")
     expect(op.get_by_text("Buono valido")).to_be_visible(timeout=20000)
     ok("scansione QR con la fotocamera: buono valido", True)
-    ok("cliente mostrato con numero mascherato", op.get_by_text("+39 333 ••• 0001").count() > 0)
+    ok("cliente mostrato con email mascherata", op.get_by_text("cl•••@esempio.it").count() > 0)
     op.click("button:has-text('Conferma lavaggio effettuato')")
     expect(op.get_by_text("Lavaggio registrato")).to_be_visible(timeout=10000)
     ok("convalida registrata", True)

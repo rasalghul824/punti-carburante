@@ -26,7 +26,7 @@ async function Scheda({ params }: { params: PageProps<"/admin/clienti/[id]">["pa
   return (
     <>
       <section className="rounded-xl bg-white p-5 shadow-sm">
-        <p className="text-lg font-semibold">{d.telefono}</p>
+        <p className="text-lg font-semibold">{d.contatto}</p>
         <p className="text-sm text-stone-500">Ruolo: {d.cliente.ruolo} · iscritto il {formattaDataOra(d.cliente.creatoIl)}</p>
         <p className="mt-2 text-3xl font-semibold">{d.cliente.saldoPunti} punti</p>
         <p className="text-sm text-stone-600">

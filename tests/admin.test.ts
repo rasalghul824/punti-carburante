@@ -166,16 +166,25 @@ describe("letture", () => {
     expect(await statistiche(db)).toEqual({ inRevisione: 1, clienti: 3, buoniDisponibili: 1, buoniUsati30Giorni: 1 });
     const rev = await scontriniInRevisione(db);
     expect(rev).toHaveLength(1);
-    expect(rev[0].telefono).toBe("+393337778888");
+    expect(rev[0].contatto).toBe("+393337778888");
 
     expect((await elencoClienti(db, "7778")).map((c) => c.id)).toEqual([mario.id]);
-    expect(await elencoClienti(db, "%' OR x=x --")).toHaveLength(3); // niente cifre: nessun filtro, nessuna iniezione
-    expect((await elencoClienti(db, "'%7778%'")).map((c) => c.id)).toEqual([mario.id]); // % e apici ignorati
+    expect(await elencoClienti(db, "%' OR x=x --")).toHaveLength(0); // cercato alla lettera: nessuna iniezione
+    expect(await elencoClienti(db, "%")).toHaveLength(0); // il jolly "%" non trova "tutti"
+    expect(await elencoClienti(db, "333 777")).toHaveLength(1); // cifre con spazi: ricerca nel numero
     expect(await elencoClienti(db, "")).toHaveLength(3);
 
     const d = await dettaglioCliente(db, mario.id);
     expect(d?.buoni).toHaveLength(2);
     expect(await dettaglioCliente(db, "non-un-id")).toBeNull();
+
+    // ricerca per email (con i caratteri jolly di SQL neutralizzati)
+    const [{ utenteId }] = await db.select().from(schema.clienti).where(eq(schema.clienti.id, mario.id));
+    await db.update(schema.user).set({ phoneNumber: null, email: "mario_rossi@esempio.it" }).where(eq(schema.user.id, utenteId));
+    expect((await elencoClienti(db, "MARIO_R")).map((c) => c.contatto)).toEqual(["mario_rossi@esempio.it"]);
+    expect(await elencoClienti(db, "mario%rossi")).toHaveLength(0); // "%" cercato letteralmente
+    expect(await elencoClienti(db, "_")).toHaveLength(1); // "_" letterale, non "qualsiasi carattere"
+    await db.update(schema.user).set({ phoneNumber: "+393337778888" }).where(eq(schema.user.id, utenteId));
 
     const usati = await buoniConvalidati(db);
     expect(usati).toHaveLength(1);

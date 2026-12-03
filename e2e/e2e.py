@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright, expect
 
 BASE = "http://localhost:3000"
 LOG = "/tmp/dev.log"
-TEL = "+393331234567"
+EMAIL = "mario.rossi@esempio.it"
 risultati = []
 
 def ok(nome, cond, extra=""):
@@ -17,7 +17,7 @@ def ok(nome, cond, extra=""):
 
 def ultimo_codice():
     for _ in range(40):
-        m = re.findall(r"Codice di accesso per \+393331234567: (\d{6})", open(LOG).read())
+        m = re.findall(r"Codice di accesso per mario\.rossi@esempio\.it: (\d{6})", open(LOG).read())
         if m: return m[-1]
         time.sleep(0.25)
     raise RuntimeError("codice non trovato nel log")
@@ -46,17 +46,18 @@ with sync_playwright() as p:
     ok("nosniff", h.get("x-content-type-options") == "nosniff")
     ok("niente X-Powered-By", "x-powered-by" not in h)
 
-    # 2. numero non valido
-    page.fill("input[name=telefono]", "06 1234567")
+    # 2. email usa-e-getta (il campo è di tipo email: il formato lo controlla anche il browser)
+    page.fill("input[name=contatto]", "furbetto@mailinator.com")
     page.click("button[type=submit]")
-    expect(page.locator("p[role=alert]")).to_contain_text("cellulare italiano", timeout=10000)
-    ok("numero fisso rifiutato", True)
+    expect(page.locator("p[role=alert]")).to_contain_text("temporanei", timeout=10000)
+    ok("email usa-e-getta rifiutata", True)
+    ok("email inserita conservata dopo l'errore", page.input_value("input[name=contatto]") == "furbetto@mailinator.com")
 
     # 3. invio codice
-    page.fill("input[name=telefono]", "333 123 4567")
+    page.fill("input[name=contatto]", "Mario.Rossi@Esempio.it")
     page.click("button[type=submit]")
-    expect(page.get_by_text("+39 333 ••• 4567")).to_be_visible(timeout=10000)
-    ok("passo codice con numero mascherato", True)
+    expect(page.get_by_text("ma•••@esempio.it")).to_be_visible(timeout=10000)
+    ok("passo codice con email mascherata", True)
     codice = ultimo_codice()
 
     # 4. codice sbagliato

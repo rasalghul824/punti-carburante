@@ -8,7 +8,7 @@ import { contaBuoniDisponibili, puoConvalidare } from "@/lib/servizio-buoni";
 import { ultimiScontrini } from "@/lib/servizio-scontrini";
 import { formattaDataOra } from "@/lib/formato";
 import { clienteCorrente } from "@/lib/sessione";
-import { mascheraCellulare } from "@/lib/telefono";
+import { mascheraContatto } from "@/lib/contatto";
 import { azioneEsci } from "./accesso/azioni";
 
 async function Saldo() {
@@ -71,7 +71,7 @@ async function Saldo() {
           action={azioneEsci}
           className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3 text-sm text-stone-500"
         >
-          <span>{mascheraCellulare(cliente.telefono)}</span>
+          <span>{mascheraContatto(cliente.contatto)}</span>
           <button type="submit" className="text-teal-700 underline">
             Esci
           </button>

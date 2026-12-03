@@ -215,7 +215,7 @@ describe("protezione dell'endpoint di manutenzione", () => {
 });
 
 describe("validazione configurazione", () => {
-  const base = { BETTER_AUTH_SECRET: "x".repeat(32), BETTER_AUTH_URL: "https://punti.it", SMS_PROVIDER: "console", STORAGE_PROVIDER: "locale" };
+  const base = { BETTER_AUTH_SECRET: "x".repeat(32), BETTER_AUTH_URL: "https://punti.it", EMAIL_PROVIDER: "console", STORAGE_PROVIDER: "locale" };
   it("configurazione minima valida, conservazione foto 90 giorni di default", () => {
     const r = validaEnv(base);
     expect(r.success && r.data.FOTO_CONSERVAZIONE_GIORNI).toBe(90);
@@ -228,4 +228,14 @@ describe("validazione configurazione", () => {
   it("CRON_SECRET troppo corto rifiutato", () => expect(validaEnv({ ...base, CRON_SECRET: "corto" }).success).toBe(false));
   it("segreto di accesso corto rifiutato", () => expect(validaEnv({ ...base, BETTER_AUTH_SECRET: "corto" }).success).toBe(false));
   it("Twilio senza credenziali rifiutato", () => expect(validaEnv({ ...base, SMS_PROVIDER: "twilio" }).success).toBe(false));
+  it("accesso via email di default; SMTP senza credenziali rifiutato", () => {
+    const r = validaEnv(base);
+    expect(r.success && r.data.METODO_ACCESSO).toBe("email");
+    expect(validaEnv({ ...base, EMAIL_PROVIDER: "smtp" }).success).toBe(false);
+    expect(validaEnv({ ...base, EMAIL_PROVIDER: undefined }).success).toBe(false);
+  });
+  it("passaggio agli SMS: serve SMS_PROVIDER", () => {
+    expect(validaEnv({ ...base, METODO_ACCESSO: "sms" }).success).toBe(false);
+    expect(validaEnv({ ...base, METODO_ACCESSO: "sms", SMS_PROVIDER: "console" }).success).toBe(true);
+  });
 });
