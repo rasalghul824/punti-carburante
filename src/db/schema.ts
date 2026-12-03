@@ -5,6 +5,7 @@
 
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   check,
   date,
   index,
@@ -84,6 +85,8 @@ export const scontrini = pgTable(
     fotoChiave: text("foto_chiave"), // percorso del file nello storage
     caricatoIl: timestamp("caricato_il", { withTimezone: true }).notNull().defaultNow(),
     revisionatoIl: timestamp("revisionato_il", { withTimezone: true }),
+    // Amministratore che ha approvato/rifiutato a mano (registro di chi fa cosa)
+    revisionatoDa: uuid("revisionato_da").references((): AnyPgColumn => clienti.id),
   },
   (t) => [
     // Ogni scontrino vale UNA volta sola, anche da account diversi.
@@ -113,6 +116,8 @@ export const movimentiPunti = pgTable(
     scontrinoId: uuid("scontrino_id").references(() => scontrini.id),
     buonoId: uuid("buono_id").references(() => buoni.id),
     nota: text("nota"),
+    // Chi ha registrato il movimento a mano (rettifiche e approvazioni dal pannello admin)
+    autoreId: uuid("autore_id").references(() => clienti.id),
     creatoIl: timestamp("creato_il", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("movimenti_cliente_idx").on(t.clienteId)],

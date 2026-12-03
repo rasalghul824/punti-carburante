@@ -12,7 +12,7 @@ del self service, 1 litro = 1 punto, e a 500 punti riceve un buono per il lavagg
 - [x] **Step 2:** accesso con cellulare + codice SMS, protezioni di sicurezza
 - [x] **Step 3:** foto su Cloudflare R2 (bucket privato) e manutenzione notturna automatica
 - [x] **Step 4:** pagina "I miei buoni" con QR + area operatore con scanner (fotocamera o codice a mano)
-- [ ] Step 5: pannello admin (scontrini in revisione, rettifiche)
+- [x] **Step 5:** pannello di amministrazione (revisione scontrini con foto, rettifiche punti, clienti, buoni usati)
 
 Il diario completo del progetto (decisioni e motivazioni) è in [`docs/DIARIO.md`](docs/DIARIO.md).
 
@@ -41,6 +41,7 @@ Il diario completo del progetto (decisioni e motivazioni) è in [`docs/DIARIO.md
 | `src/lib/manutenzione.ts`, `src/app/api/manutenzione/` | Pulizia notturna: foto vecchie, codici, sessioni e contatori scaduti |
 | `src/lib/servizio-buoni.ts`, `src/app/buoni/`, `src/app/operatore/` | Buoni: QR per il cliente, verifica e convalida per l'operatore |
 | `src/lib/ruoli.ts`, `scripts/imposta-ruolo.ts` | Nomina di operatori e amministratori |
+| `src/lib/servizio-admin.ts`, `src/app/admin/`, `src/app/api/admin/foto/` | Pannello di amministrazione e foto protette |
 | `src/lib/sicurezza-http.ts`, `limiti.ts`, `telefono.ts`, `ip.ts` | Controlli di sicurezza riutilizzabili |
 | `src/app/accesso/` | Pagina di accesso (Server Actions) |
 | `src/app/carica/`, `src/app/api/scontrini/` | Caricamento scontrino |
@@ -85,6 +86,15 @@ Il diario completo del progetto (decisioni e motivazioni) è in [`docs/DIARIO.md
   60 richieste/minuto per operatore; un operatore non può convalidare un proprio buono.
 - All'operatore il numero del cliente appare mascherato (`+39 333 ••• 4567`).
 
+**Pannello di amministrazione**
+- Solo il ruolo `admin`: il ruolo viene ricontrollato in ogni pagina, in ogni azione e nella logica
+  sottostante (tre livelli). Per gli altri il pannello risulta "non trovato" e nessun dato arriva al browser.
+- Le foto degli scontrini restano nel bucket privato e si vedono solo dal pannello, dopo il controllo del ruolo.
+- Approvazione e rifiuto avvengono una volta sola, anche con due admin nello stesso istante.
+- Ogni approvazione, rifiuto e rettifica registra **chi** l'ha fatta (`revisionato_da`, `autore_id`).
+- Rettifiche con motivo obbligatorio; il saldo non può mai diventare negativo; lo storico movimenti
+  torna sempre con il saldo.
+
 **Generale**
 - Header di sicurezza su tutte le pagine: Content-Security-Policy, HSTS, X-Frame-Options, nosniff, ecc.
 - Variabili d'ambiente validate all'avvio; errori tecnici mai mostrati all'utente.
@@ -126,7 +136,7 @@ npm run ruolo -- 333 123 4567 operatore    # oppure: admin, cliente
 ## Test
 
 ```bash
-npm test             # 137 test: regole, OCR, database, accesso, anti-abuso, foto, manutenzione, buoni, sicurezza
+npm test             # 177 test: regole, OCR, database, accesso, anti-abuso, foto, manutenzione, buoni, sicurezza
 npm run typecheck
 npm run lint
 ```
@@ -138,10 +148,16 @@ node e2e/servizi-finti.mjs &                          # database in memoria + OC
 env $(grep -v '^#' e2e/e2e.env | xargs) npm run dev &  # app con configurazione di test
 python3 e2e/e2e.py                                    # 26 controlli: accesso, caricamento, sicurezza
 python3 e2e/e2e_buoni.py                              # 12 controlli: buono, scansione QR, convalida (serve ffmpeg)
+python3 e2e/e2e_admin.py                              # 22 controlli: revisione, foto, rettifiche, permessi
 ```
+
+Ogni test end-to-end va lanciato con servizi finti appena avviati (oppure a 15 minuti di distanza):
+eseguiti uno dopo l'altro, dallo stesso IP superano il limite di 5 SMS ogni 15 minuti, ed è giusto così.
 
 ## Messa online (checklist)
 
+0. Applica le migrazioni (`npm run db:migra`), accedi al sito con il tuo cellulare e nominati admin:
+   `npm run ruolo -- <tuo numero> admin`.
 1. Database su Neon (regione UE) → `DATABASE_URL`, poi `npm run db:migra`.
 2. Twilio: crea un servizio *Verify*, attiva Fraud Guard, Geo Permissions solo Italia.
 3. Cloudflare R2: crea un bucket privato e un token "Object Read & Write" limitato a quel bucket.

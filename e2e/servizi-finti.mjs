@@ -1,5 +1,5 @@
 // Servizi finti per il test end-to-end: PostgreSQL in memoria (porta 5433) e OCR finto (porta 4010).
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
@@ -18,7 +18,9 @@ createServer((req, res) => {
     const auth = req.headers.authorization;
     if (auth !== "Bearer chiave-finta") { res.writeHead(401).end(); return; }
     const ora = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(Date.now() - 10 * 60_000));
-    const testo = `P.IVA 01234567890\nGASOLIO\nLITRI 42,35\nEUR/L 1,709\nTOTALE EUR 72,38\n${ora.replace(",", "")}\nN. OPERAZIONE ${++operazione}`;
+    // Se esiste questo file, simula uno scontrino "dubbio" (importo che non torna) → va in revisione
+    const totale = existsSync("/tmp/ocr-modo-dubbio") ? "99,99" : "72,38";
+    const testo = `P.IVA 01234567890\nGASOLIO\nLITRI 42,35\nEUR/L 1,709\nTOTALE EUR ${totale}\n${ora.replace(",", "")}\nN. OPERAZIONE ${++operazione}`;
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ choices: [{ message: { content: testo } }] }));
   });

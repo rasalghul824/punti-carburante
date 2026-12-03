@@ -2,7 +2,7 @@
 // Tutto avviene in UNA transazione: o va tutto a buon fine, o non cambia nulla.
 
 import { randomBytes } from "node:crypto";
-import { and, eq, gte, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { buoni, clienti, movimentiPunti, scontrini } from "@/db/schema";
 import type { Db } from "@/db/tipi";
 import { REGOLE, giornoItaliano } from "./config";
@@ -189,4 +189,21 @@ export async function emettiBuoniMaturati(tx: Db, clienteId: string): Promise<st
     codici.push(codice);
   }
   return codici;
+}
+
+/** Ultimi scontrini del cliente, con stato e motivi (per la sua home). */
+export async function ultimiScontrini(db: Db, clienteId: string, limite = 5) {
+  return db
+    .select({
+      id: scontrini.id,
+      stato: scontrini.stato,
+      motivi: scontrini.motivi,
+      litri: scontrini.litri,
+      puntiAccreditati: scontrini.puntiAccreditati,
+      caricatoIl: scontrini.caricatoIl,
+    })
+    .from(scontrini)
+    .where(eq(scontrini.clienteId, clienteId))
+    .orderBy(desc(scontrini.caricatoIl))
+    .limit(limite);
 }

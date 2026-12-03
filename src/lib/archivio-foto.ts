@@ -3,14 +3,16 @@
 //  - Cartella locale SOLO in sviluppo.
 
 import { randomUUID } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { DeleteObjectsCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectsCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { giornoItaliano } from "./config";
 
 export type ArchivioFoto = {
   salva(chiave: string, contenuto: Buffer, tipo: string): Promise<void>;
   elimina(chiavi: string[]): Promise<void>;
+  /** Contenuto della foto (per il pannello admin), oppure null se non esiste più. */
+  leggi(chiave: string): Promise<Uint8Array | null>;
 };
 
 const ESTENSIONI = ["jpg", "png", "webp"] as const;
@@ -31,6 +33,13 @@ export function chiaveValida(chiave: string): boolean {
 function controllaChiavi(chiavi: string[]): void {
   const errata = chiavi.find((c) => !chiaveValida(c));
   if (errata !== undefined) throw new Error("Chiave foto non valida");
+}
+
+/** Tipo del file dedotto dall'estensione della chiave (che generiamo noi). */
+export function tipoDaChiave(chiave: string): string {
+  if (chiave.endsWith(".png")) return "image/png";
+  if (chiave.endsWith(".webp")) return "image/webp";
+  return "image/jpeg";
 }
 
 export type ConfigR2 = { accountId: string; accessKeyId: string; secretAccessKey: string; bucket: string };
@@ -71,6 +80,16 @@ export function archivioR2(cfg: ConfigR2, client?: S3Client): ArchivioFoto {
         if (r.Errors?.length) throw new Error(`R2: ${r.Errors.length} foto non eliminate`);
       }
     },
+    async leggi(chiave) {
+      controllaChiavi([chiave]);
+      try {
+        const r = await s3.send(new GetObjectCommand({ Bucket: cfg.bucket, Key: chiave }));
+        return r.Body ? await r.Body.transformToByteArray() : null;
+      } catch (err) {
+        if (err instanceof Error && err.name === "NoSuchKey") return null;
+        throw err;
+      }
+    },
   };
 }
 
@@ -88,6 +107,15 @@ export function archivioLocale(cartella: string): ArchivioFoto {
     async elimina(chiavi) {
       controllaChiavi(chiavi);
       await Promise.all(chiavi.map((c) => rm(percorso(c), { force: true })));
+    },
+    async leggi(chiave) {
+      controllaChiavi([chiave]);
+      try {
+        return await readFile(percorso(chiave));
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw err;
+      }
     },
   };
 }

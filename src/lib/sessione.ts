@@ -7,6 +7,7 @@ import { db } from "@/db";
 import type { Cliente } from "@/db/schema";
 import { auth } from "./auth-server";
 import { clientePerUtente } from "./servizio-accesso";
+import { eAdmin } from "./servizio-admin";
 import { puoConvalidare } from "./servizio-buoni";
 
 export type ClienteConTelefono = Cliente & { telefono: string };
@@ -32,5 +33,12 @@ export async function richiediCliente(): Promise<ClienteConTelefono> {
 export async function richiediOperatore(): Promise<ClienteConTelefono> {
   const cliente = await richiediCliente();
   if (!puoConvalidare(cliente)) notFound();
+  return cliente;
+}
+
+/** Per il pannello di amministrazione: solo il ruolo admin. */
+export async function richiediAdmin(): Promise<ClienteConTelefono> {
+  const cliente = await richiediCliente();
+  if (!eAdmin(cliente)) notFound();
   return cliente;
 }

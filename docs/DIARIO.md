@@ -80,8 +80,19 @@ rifornimento → accesso al sito (registrazione o login) → foto dello scontrin
 - 137 test automatici + 38 controlli end-to-end.
 - **Da decidere:** i buoni devono scadere (es. dopo 12 mesi)? Per ora non scadono.
 
+## 3 dicembre 2026 — Repository GitHub e Step 5: pannello di amministrazione
+
+- Repository pubblicato su GitHub (pubblico durante lo sviluppo, scelta del gestore) con 4 issue aperte.
+- **Pannello admin** (`/admin`): riepilogo, scontrini da revisionare con foto (approva correggendo i litri,
+  o rifiuta con motivo), ricerca clienti per cifre del numero, scheda cliente con storico movimenti e
+  rettifiche, elenco lavaggi gratuiti effettuati con l'operatore che li ha convalidati.
+- Registro di chi fa cosa: nuove colonne `revisionato_da` e `autore_id` (migrazione `0001_audit_admin`).
+- In home il cliente vede i suoi ultimi scontrini con lo stato e, se rifiutati, il motivo.
+- **Trovato e corretto dai test:** dopo "Approva" lo scontrino spariva subito con il messaggio di conferma;
+  ora l'esito resta visibile nella scheda.
+- 177 test automatici + 60 controlli end-to-end.
+
 ## Prossimi passi
 
-- [ ] Step 5: pannello admin (scontrini in revisione, rettifiche)
 - [ ] Ticket #1: taratura OCR sugli scontrini veri (in attesa delle foto)
 - [ ] Ticket #2: informativa privacy definitiva

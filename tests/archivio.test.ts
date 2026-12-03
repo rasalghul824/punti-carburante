@@ -7,32 +7,17 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/db/schema";
 import type { Db } from "@/db/tipi";
-import { archivioLocale, archivioR2, chiaveValida, nuovaChiaveFoto, type ArchivioFoto } from "@/lib/archivio-foto";
+import { archivioLocale, archivioR2, chiaveValida, nuovaChiaveFoto } from "@/lib/archivio-foto";
 import { validaEnv } from "@/lib/env";
 import { eseguiManutenzione } from "@/lib/manutenzione";
 import { estraiCampi } from "@/lib/ocr";
 import { ErroreArchivio, ErroreLettura, elaboraScontrino } from "@/lib/servizio-caricamento";
 import { bearerValido } from "@/lib/sicurezza-http";
+import { archivioInMemoria } from "./aiuti-archivio";
 import { creaCliente, creaDbDiTest } from "./aiuti-db";
 
 const JPEG = { tipo: "image/jpeg", estensione: "jpg" as const };
 const PIVA = "01234567890";
-
-/** Archivio finto in memoria, per vedere cosa viene salvato e cancellato */
-function archivioInMemoria(opzioni: { falliscaSalva?: boolean; falliscaElimina?: boolean } = {}) {
-  const file = new Map<string, Buffer>();
-  const archivio: ArchivioFoto = {
-    async salva(chiave, contenuto) {
-      if (opzioni.falliscaSalva) throw new Error("R2 non raggiungibile");
-      file.set(chiave, contenuto);
-    },
-    async elimina(chiavi) {
-      if (opzioni.falliscaElimina) throw new Error("R2 non raggiungibile");
-      chiavi.forEach((c) => file.delete(c));
-    },
-  };
-  return { archivio, file };
-}
 
 describe("chiavi delle foto", () => {
   it("formato scontrini/AAAA-MM-GG/uuid.estensione, giorno italiano", () => {
