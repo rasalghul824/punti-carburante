@@ -10,7 +10,7 @@ del self service, 1 litro = 1 punto, e a 500 punti riceve un buono per il lavagg
 
 - [x] **Step 1:** database, regole antifrode, lettura scontrino, pagina di caricamento
 - [x] **Step 2:** accesso con cellulare + codice SMS, protezioni di sicurezza
-- [ ] Step 3: storage foto su Cloudflare R2
+- [x] **Step 3:** foto su Cloudflare R2 (bucket privato) e manutenzione notturna automatica
 - [ ] Step 4: pagina "I miei buoni" con QR + pagina operatore
 - [ ] Step 5: pannello admin (scontrini in revisione, rettifiche)
 
@@ -36,6 +36,9 @@ Il diario completo del progetto (decisioni e motivazioni) è in [`docs/DIARIO.md
 | `src/lib/sms.ts` | Twilio Verify (produzione) o stampa del codice nel terminale (solo sviluppo) |
 | `src/lib/sessione.ts` | Chi è il cliente collegato; protezione delle pagine riservate |
 | `src/lib/ocr.ts`, `regole.ts`, `servizio-scontrini.ts` | Lettura scontrino, controlli, punti e buoni |
+| `src/lib/archivio-foto.ts`, `archivio-server.ts` | Foto su Cloudflare R2 (produzione) o cartella locale (sviluppo) |
+| `src/lib/servizio-caricamento.ts` | Percorso completo: salva foto → OCR → controlli → punti, senza lasciare file orfani |
+| `src/lib/manutenzione.ts`, `src/app/api/manutenzione/` | Pulizia notturna: foto vecchie, codici, sessioni e contatori scaduti |
 | `src/lib/sicurezza-http.ts`, `limiti.ts`, `telefono.ts`, `ip.ts` | Controlli di sicurezza riutilizzabili |
 | `src/app/accesso/` | Pagina di accesso (Server Actions) |
 | `src/app/carica/`, `src/app/api/scontrini/` | Caricamento scontrino |
@@ -64,6 +67,14 @@ Il diario completo del progetto (decisioni e motivazioni) è in [`docs/DIARIO.md
 - Limite giornaliero verificato **prima** di chiamare l'OCR (che costa), più 5 tentativi/ora per cliente.
 - La risposta non contiene il testo OCR né i codici dei buoni.
 
+**Foto degli scontrini**
+- Bucket R2 **privato**: le foto non hanno un indirizzo pubblico. Nomi dei file generati dal server
+  (data + codice casuale) e verificati a ogni operazione: impossibile leggere o scrivere altri percorsi.
+- La foto si salva **prima** della lettura OCR (se l'archivio non funziona non si paga l'OCR); se poi
+  qualcosa fallisce, la foto viene eliminata.
+- **Cancellazione automatica** dopo `FOTO_CONSERVAZIONE_GIORNI` (default 90), tranne gli scontrini ancora
+  in revisione. Endpoint di manutenzione protetto da `CRON_SECRET` con confronto a tempo costante.
+
 **Generale**
 - Header di sicurezza su tutte le pagine: Content-Security-Policy, HSTS, X-Frame-Options, nosniff, ecc.
 - Variabili d'ambiente validate all'avvio; errori tecnici mai mostrati all'utente.
@@ -77,6 +88,9 @@ Il diario completo del progetto (decisioni e motivazioni) è in [`docs/DIARIO.md
   Se l'hosting si limita ad aggiungerlo, un malintenzionato potrebbe aggirare i limiti per IP
   (restano comunque attivi quelli per numero e il tetto globale).
 - In Twilio attiva **Fraud Guard** e nelle *Geo Permissions* consenti solo l'Italia.
+- In R2 **non** attivare l'accesso pubblico al bucket né il dominio `r2.dev`.
+- I metadati delle foto (EXIF) vengono rimossi dalla compressione nel browser; chi caricasse un file
+  direttamente all'API li manterrebbe. Le foto restano comunque private e vengono cancellate dopo 90 giorni.
 
 ## Avvio in locale
 
@@ -94,7 +108,7 @@ Con `SMS_PROVIDER="console"` il codice di accesso compare nel terminale dove gir
 ## Test
 
 ```bash
-npm test             # 87 test: regole, OCR, database, accesso, anti-abuso, sicurezza
+npm test             # 115 test: regole, OCR, database, accesso, anti-abuso, foto, manutenzione, sicurezza
 npm run typecheck
 npm run lint
 ```
@@ -104,13 +118,16 @@ Test end-to-end nel browser (serve Python con Playwright):
 ```bash
 node e2e/servizi-finti.mjs &                          # database in memoria + OCR finto
 env $(grep -v '^#' e2e/e2e.env | xargs) npm run dev &  # app con configurazione di test
-python3 e2e/e2e.py                                    # 22 controlli
+python3 e2e/e2e.py                                    # 26 controlli
 ```
 
 ## Messa online (checklist)
 
 1. Database su Neon (regione UE) → `DATABASE_URL`, poi `npm run db:migra`.
 2. Twilio: crea un servizio *Verify*, attiva Fraud Guard, Geo Permissions solo Italia.
-3. Hosting (Vercel Pro o Netlify): imposta tutte le variabili di `.env.example` con `SMS_PROVIDER="twilio"`
-   e `BETTER_AUTH_URL` uguale al dominio pubblico (https).
-4. Completa l'informativa privacy (ticket #2) e lo storage delle foto (step 3).
+3. Cloudflare R2: crea un bucket privato e un token "Object Read & Write" limitato a quel bucket.
+4. Hosting (Vercel Pro o Netlify): imposta tutte le variabili di `.env.example` con `SMS_PROVIDER="twilio"`,
+   `STORAGE_PROVIDER="r2"`, `CRON_SECRET` e `BETTER_AUTH_URL` uguale al dominio pubblico (https).
+   Su Vercel la manutenzione notturna parte da sola (`vercel.json`); su Netlify va creata una
+   *scheduled function* che chiami `/api/manutenzione` con l'header `Authorization: Bearer <CRON_SECRET>`.
+5. Completa l'informativa privacy (ticket #2).

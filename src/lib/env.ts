@@ -12,21 +12,37 @@ const schema = z
     TWILIO_VERIFY_SERVICE_SID: z.string().optional(),
     LIMITE_SMS_GIORNALIERO: z.coerce.number().int().positive().default(300),
     IP_HEADER: z.string().default("x-forwarded-for"),
+    STORAGE_PROVIDER: z.enum(["r2", "locale"]),
+    R2_ACCOUNT_ID: z.string().optional(),
+    R2_ACCESS_KEY_ID: z.string().optional(),
+    R2_SECRET_ACCESS_KEY: z.string().optional(),
+    R2_BUCKET: z.string().optional(),
+    FOTO_CONSERVAZIONE_GIORNI: z.coerce.number().int().min(1).max(3650).default(90),
+    CRON_SECRET: z.string().min(32, "CRON_SECRET deve avere almeno 32 caratteri").optional(),
   })
   .refine(
     (e) =>
       e.SMS_PROVIDER !== "twilio" ||
       (e.TWILIO_ACCOUNT_SID && e.TWILIO_AUTH_TOKEN && e.TWILIO_VERIFY_SERVICE_SID),
     { message: "Con SMS_PROVIDER=twilio servono TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN e TWILIO_VERIFY_SERVICE_SID" },
+  )
+  .refine(
+    (e) => e.STORAGE_PROVIDER !== "r2" || (e.R2_ACCOUNT_ID && e.R2_ACCESS_KEY_ID && e.R2_SECRET_ACCESS_KEY && e.R2_BUCKET),
+    { message: "Con STORAGE_PROVIDER=r2 servono R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY e R2_BUCKET" },
   );
 
 export type Env = z.infer<typeof schema>;
+
+/** Solo per i test: valida un oggetto qualsiasi con le stesse regole. */
+export function validaEnv(valori: Record<string, string | undefined>) {
+  return schema.safeParse(valori);
+}
 
 let cache: Env | undefined;
 
 export function env(): Env {
   if (!cache) {
-    const r = schema.safeParse(process.env);
+    const r = validaEnv(process.env);
     if (!r.success) {
       throw new Error("Configurazione non valida:\n" + r.error.issues.map((i) => `- ${i.path.join(".") || "env"}: ${i.message}`).join("\n"));
     }

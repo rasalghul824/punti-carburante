@@ -119,7 +119,19 @@ with sync_playwright() as p:
     r = ctx2.request.post(BASE + "/api/scontrini", multipart=multipart, headers={"origin": BASE, "cookie": sessione_header})
     ok("cookie di una sessione chiusa → 401", r.status == 401, r.status)
 
-    # 10. errori nel browser (es. violazioni CSP)
+    # 10. manutenzione: protetta dal segreto
+    r = ctx2.request.get(BASE + "/api/manutenzione")
+    ok("manutenzione senza segreto → 401", r.status == 401, r.status)
+    r = ctx2.request.get(BASE + "/api/manutenzione", headers={"authorization": "Bearer sbagliato"})
+    ok("manutenzione con segreto sbagliato → 401", r.status == 401, r.status)
+    r = ctx2.request.get(BASE + "/api/manutenzione", headers={"authorization": "Bearer segreto-cron-e2e-lungo-almeno-trentadue-caratteri"})
+    ok("manutenzione con segreto giusto → 200", r.status == 200 and "fotoEliminate" in r.json(), r.status)
+
+    # 11. la foto dello scontrino approvato è stata salvata
+    import glob
+    ok("foto salvata nell'archivio", len(glob.glob("caricamenti/scontrini/*/*.jpg")) >= 1)
+
+    # 12. errori nel browser (es. violazioni CSP)
     rilevanti = [e for e in errori_console if "Failed to load resource" not in e]
     ok("nessun errore JavaScript/CSP nella console", not rilevanti, rilevanti[:3])
     browser.close()

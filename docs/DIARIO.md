@@ -56,9 +56,20 @@ rifornimento → accesso al sito (registrazione o login) → foto dello scontrin
   - date impossibili lette dall'OCR (es. 31/02) diventavano date sbagliate.
 - 87 test automatici + 22 controlli end-to-end nel browser.
 
+## 3 dicembre 2026 — Repository e Step 3: foto e manutenzione
+
+- Cronologia del progetto preparata per GitHub (un commit per step + questo diario). Il repository va creato
+  dal gestore: la sessione di sviluppo può caricare codice solo su repository già esistenti.
+- **Foto su Cloudflare R2**, bucket privato. In sviluppo cartella locale (vietata in produzione).
+- Nuovo ordine di elaborazione: foto salvata **prima** dell'OCR; se qualcosa fallisce dopo, la foto viene
+  eliminata. Nessun file orfano nemmeno con due invii simultanei.
+- **Manutenzione notturna** (cron Vercel alle 02:17 UTC): cancella le foto oltre 90 giorni (tranne quelle
+  in revisione), codici SMS, sessioni e contatori scaduti. Endpoint protetto da segreto.
+- **Bug trovato e corretto:** l'endpoint di manutenzione veniva eseguito durante la build.
+- 115 test automatici + 26 controlli end-to-end.
+
 ## Prossimi passi
 
-- [ ] Step 3: salvataggio foto su Cloudflare R2
 - [ ] Step 4: pagina "I miei buoni" con QR e pagina operatore
 - [ ] Step 5: pannello admin (scontrini in revisione, rettifiche)
 - [ ] Ticket #1: taratura OCR sugli scontrini veri (in attesa delle foto)

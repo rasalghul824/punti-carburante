@@ -3,12 +3,12 @@ import { db } from "@/db";
 import { REGOLE, partitaIvaImpianto } from "@/lib/config";
 import { env } from "@/lib/env";
 import { consumaLimite } from "@/lib/limiti";
+import { archivioFoto } from "@/lib/archivio-server";
 import { leggiScontrino } from "@/lib/ocr";
-import { valutaScontrino } from "@/lib/regole";
 import { richiestaStessaOrigine, tipoImmagine } from "@/lib/sicurezza-http";
-import { MESSAGGIO_LIMITE_GIORNALIERO, haGiaCaricatoOggi, registraScontrino } from "@/lib/servizio-scontrini";
+import { ErroreArchivio, ErroreLettura, elaboraScontrino } from "@/lib/servizio-caricamento";
+import { MESSAGGIO_LIMITE_GIORNALIERO, haGiaCaricatoOggi } from "@/lib/servizio-scontrini";
 import { clienteCorrente } from "@/lib/sessione";
-import { salvaFoto } from "@/lib/storage";
 
 const MAX_BYTE = REGOLE.maxDimensioneFotoMB * 1024 * 1024;
 // Margine per i campi del modulo multipart oltre alla foto
@@ -47,17 +47,19 @@ export async function POST(request: Request) {
   const immagine = tipoImmagine(contenuto);
   if (!immagine) return errore("Formato non supportato: usa una foto JPG, PNG o WEBP", 415);
 
-  let letto;
+  let risultato;
   try {
-    letto = await leggiScontrino(contenuto, immagine.tipo);
+    risultato = await elaboraScontrino(
+      { db, archivio: archivioFoto(), leggi: leggiScontrino, partitaIvaImpianto: partitaIvaImpianto() },
+      { clienteId: cliente.id, contenuto, immagine },
+    );
   } catch (err) {
-    console.error("Errore OCR:", err instanceof Error ? err.message : err);
-    return errore("Non riusciamo a leggere lo scontrino in questo momento. Riprova tra poco.", 502);
+    if (err instanceof ErroreArchivio || err instanceof ErroreLettura) {
+      console.error(err.message, err.cause instanceof Error ? err.cause.message : err.cause);
+      return errore("Non riusciamo a elaborare lo scontrino in questo momento. Riprova tra poco.", 503);
+    }
+    throw err;
   }
-
-  const valutazione = valutaScontrino(letto, partitaIvaImpianto());
-  const fotoChiave = await salvaFoto(contenuto, immagine.estensione);
-  const risultato = await registraScontrino(db, { clienteId: cliente.id, letto, valutazione, fotoChiave });
 
   // Restituiamo solo ciò che serve all'interfaccia, mai il testo OCR completo
   return Response.json({
@@ -66,6 +68,6 @@ export async function POST(request: Request) {
     puntiAccreditati: risultato.puntiAccreditati,
     saldo: risultato.saldo,
     buoniEmessi: risultato.buoniEmessi.length,
-    letto: { litri: letto.litri },
+    letto: { litri: risultato.letto.litri },
   });
 }

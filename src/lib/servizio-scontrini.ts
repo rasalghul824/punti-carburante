@@ -10,6 +10,8 @@ import type { ScontrinoLetto } from "./ocr";
 import { calcolaPunti, type Esito, type Valutazione } from "./regole";
 
 export type RisultatoCaricamento = {
+  /** null se lo scontrino non è stato salvato (es. doppio caricamento simultaneo) */
+  scontrinoId: string | null;
   esito: Esito;
   motivi: string[];
   puntiAccreditati: number;
@@ -133,7 +135,7 @@ export async function registraScontrino(
         .returning({ id: scontrini.id });
 
       if (punti === 0) {
-        return { esito, motivi, puntiAccreditati: 0, saldo: await saldoAttuale(tx, input.clienteId), buoniEmessi: [] };
+        return { scontrinoId: scontrino.id, esito, motivi, puntiAccreditati: 0, saldo: await saldoAttuale(tx, input.clienteId), buoniEmessi: [] };
       }
 
       await tx.insert(movimentiPunti).values({
@@ -148,15 +150,15 @@ export async function registraScontrino(
         .where(eq(clienti.id, input.clienteId));
 
       const buoniEmessi = await emettiBuoniMaturati(tx, input.clienteId);
-      return { esito, motivi, puntiAccreditati: punti, saldo: await saldoAttuale(tx, input.clienteId), buoniEmessi };
+      return { scontrinoId: scontrino.id, esito, motivi, puntiAccreditati: punti, saldo: await saldoAttuale(tx, input.clienteId), buoniEmessi };
     });
   } catch (err) {
     const vincolo = violazioneUnica(err);
     if (vincolo === "scontrini_uno_al_giorno") {
-      return { esito: "rifiutato", motivi: [MSG_LIMITE], puntiAccreditati: 0, saldo: await saldoAttuale(db, input.clienteId), buoniEmessi: [] };
+      return { scontrinoId: null, esito: "rifiutato", motivi: [MSG_LIMITE], puntiAccreditati: 0, saldo: await saldoAttuale(db, input.clienteId), buoniEmessi: [] };
     }
     if (vincolo === "scontrini_operazione_unica") {
-      return { esito: "rifiutato", motivi: [MSG_DUPLICATO], puntiAccreditati: 0, saldo: await saldoAttuale(db, input.clienteId), buoniEmessi: [] };
+      return { scontrinoId: null, esito: "rifiutato", motivi: [MSG_DUPLICATO], puntiAccreditati: 0, saldo: await saldoAttuale(db, input.clienteId), buoniEmessi: [] };
     }
     throw err;
   }
